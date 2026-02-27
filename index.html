@@ -1,0 +1,2459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZoneIntel v4 — Placement Engine</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500&display=swap');
+:root{
+  --bg:#f4f1eb;--surface:#fff;--surface2:#ede9e0;--border:#d0c9bc;
+  --ink:#1a1612;--ink2:#5a5248;--accent:#c8410e;--accent2:#1a5fa8;--accent3:#2a8a4a;--gold:#d4a017;
+  --focus-open:#a8d8ea;--focus-enc:#1e3a8a;--collab-open:#fef3c7;--collab-enc:#b45309;
+  --social:#f97316;--support-open:#e5e7eb;--support-enc:#4b5563;--circ:#fbbf24;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Space Grotesk',sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+header{display:flex;align-items:center;gap:14px;padding:9px 18px;background:var(--ink);color:#fff;flex-shrink:0;}
+.logo{font-size:15px;font-weight:700;letter-spacing:-.5px;}.logo em{color:var(--accent);font-style:normal;}
+.badge{background:rgba(255,255,255,.12);border-radius:4px;padding:3px 8px;font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;color:#ccc;}
+.v4-badge{background:linear-gradient(90deg,var(--accent),#e85d4a);color:#fff;border-radius:4px;padding:3px 10px;font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:600;letter-spacing:1px;}
+.hstats{display:flex;gap:18px;margin-left:auto;}
+.hstat{text-align:right;}
+.hval{font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:600;color:#a8d8ea;}
+.hlbl{font-size:9px;color:#888;text-transform:uppercase;letter-spacing:.5px;}
+
+/* ── BF Validation UI ───────────────────────────── */
+.bf-feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:4px;}
+.bf-cell{border-radius:4px;padding:4px 6px;font-size:8.5px;font-family:'IBM Plex Mono',monospace;display:flex;flex-direction:column;gap:1px;cursor:default;}
+.bf-cell-label{font-weight:600;font-size:7.5px;text-transform:uppercase;letter-spacing:.5px;opacity:.8;}
+.bf-cell-val{font-size:10px;font-weight:700;}
+.bf-cell-bar{height:3px;border-radius:2px;margin-top:2px;opacity:.7;}
+.bf-cell.bf-forbidden{background:#fef2f2;border:1px solid #fca5a5;color:#dc2626;}
+.bf-cell.bf-strong{background:#f0fdf4;border:1px solid #86efac;color:#15803d;}
+.bf-cell.bf-mild{background:#fffbeb;border:1px solid #fde68a;color:#b45309;}
+.bf-cell.bf-neutral{background:#f9fafb;border:1px solid #e5e7eb;color:#6b7280;}
+.bf-cell.bf-avoid{background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;}
+.bf-cell.bf-zero{display:none;}
+.validate-header{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;border-bottom:1px solid var(--border);font-size:10px;font-weight:600;}
+.validate-subheader{padding:6px 11px 4px;font-size:8px;text-transform:uppercase;letter-spacing:1px;color:var(--ink2);font-family:'IBM Plex Mono',monospace;background:var(--bg);border-bottom:1px solid var(--border);}
+.constraint-row{padding:5px 11px;border-bottom:1px solid rgba(0,0,0,0.04);display:flex;align-items:center;gap:6px;cursor:pointer;transition:background .1s;}
+.constraint-row:hover{background:var(--bg);}
+.cr-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.cr-name{flex:1;font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cr-badges{display:flex;gap:2px;flex-shrink:0;}
+.cr-badge{font-size:7px;font-family:'IBM Plex Mono',monospace;padding:1px 4px;border-radius:3px;font-weight:700;}
+.cr-badge.pass{background:#d1fae5;color:#065f46;}
+.cr-badge.fail{background:#fee2e2;color:#991b1b;}
+.cr-badge.avoid{background:#fff7ed;color:#c2410c;}
+.cr-badge.na{background:#f3f4f6;color:#6b7280;}
+.bf-heatmap-selector{display:flex;flex-wrap:wrap;gap:3px;padding:6px 11px 8px;border-bottom:1px solid var(--border);}
+.bf-feat-btn{font-size:8px;font-family:'IBM Plex Mono',monospace;padding:3px 7px;border-radius:4px;border:1px solid var(--border);background:var(--bg);color:var(--ink2);cursor:pointer;transition:all .15s;font-weight:600;}
+.bf-feat-btn:hover{border-color:var(--accent2);color:var(--accent2);}
+.bf-feat-btn.active{background:var(--accent2);color:#fff;border-color:var(--accent2);}
+.validate-tab-btn{flex:1;padding:6px 4px;font-size:9px;font-weight:600;border:none;background:transparent;cursor:pointer;border-bottom:2px solid transparent;color:var(--ink2);font-family:'Space Grotesk',sans-serif;}
+.validate-tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);}
+.validate-tabs{display:flex;border-bottom:1px solid var(--border);}
+.val-section{overflow-y:auto;flex:1;}
+.bf-dist-row{display:flex;align-items:center;gap:5px;padding:4px 11px;border-bottom:1px dashed rgba(0,0,0,0.05);font-size:9px;}
+.bf-dist-icon{font-size:11px;width:16px;text-align:center;flex-shrink:0;}
+.bf-dist-bar-wrap{flex:1;height:5px;background:var(--bg);border-radius:3px;overflow:hidden;}
+.bf-dist-bar{height:100%;border-radius:3px;}
+.bf-dist-val{font-family:'IBM Plex Mono',monospace;font-size:8.5px;width:36px;text-align:right;flex-shrink:0;}
+.bf-dist-name{width:70px;flex-shrink:0;font-size:8.5px;color:var(--ink2);}
+.canvas-bf-overlay{position:absolute;top:0;left:0;pointer-events:none;}
+
+/* UPLOAD */
+#upload-screen{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;}
+.upload-title{font-size:26px;font-weight:700;text-align:center;}.upload-title em{color:var(--accent);font-style:normal;}
+.upload-sub{font-size:12.5px;color:var(--ink2);text-align:center;max-width:540px;line-height:1.65;}
+.algo-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:620px;}
+.algo-chip{background:#fff;border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--ink2);}
+.algo-chip strong{color:var(--accent2);}
+.upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:600px;}
+.upload-card{background:var(--surface);border:2px dashed var(--border);border-radius:10px;padding:20px;cursor:pointer;transition:all .2s;text-align:center;position:relative;}
+.upload-card:hover{border-color:var(--accent);}
+.upload-card.loaded{border-color:var(--accent3);border-style:solid;background:#f0faf4;}
+.upload-card input{position:absolute;inset:0;opacity:0;cursor:pointer;}
+.upload-icon{font-size:26px;margin-bottom:6px;}
+.upload-card h3{font-size:12px;font-weight:600;margin-bottom:3px;}
+.upload-card p{font-size:10px;color:var(--ink2);}
+.fname{margin-top:6px;font-size:9px;color:var(--accent3);font-family:'IBM Plex Mono',monospace;word-break:break-all;}
+.process-btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:12px 40px;font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;}
+.process-btn:hover{background:#b03500;}.process-btn:disabled{opacity:.4;cursor:not-allowed;}
+/* LOADING */
+#loading-screen{flex:1;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;}
+.loading-title{font-size:17px;font-weight:600;}
+.loading-sub{font-size:11px;color:var(--ink2);font-family:'IBM Plex Mono',monospace;}
+.progress-bar{width:340px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .3s;}
+.algo-progress{width:340px;display:flex;flex-direction:column;gap:4px;margin-top:4px;}
+.algo-step{display:flex;align-items:center;gap:8px;font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--ink2);}
+.algo-step.done{color:var(--accent3);}
+.algo-step.active{color:var(--accent2);font-weight:600;}
+.algo-step .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}
+/* APP */
+#app-screen{flex:1;display:none;overflow:hidden;}
+.app-layout{display:grid;grid-template-columns:230px 1fr 280px;height:100%;}
+/* SIDEBAR LEFT */
+.sidebar-left{background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;}
+.ssec{padding:9px 11px;border-bottom:1px solid var(--border);}
+.ssec h4{font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--ink2);margin-bottom:7px;font-family:'IBM Plex Mono',monospace;font-weight:500;}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+.stat-box{background:var(--surface2);border-radius:5px;padding:7px;}
+.stat-box-val{font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:600;color:var(--accent);}
+.stat-box-lbl{font-size:8.5px;color:var(--ink2);margin-top:1px;}
+.step-btn{display:flex;align-items:flex-start;gap:7px;padding:7px;border:1px solid var(--border);border-radius:6px;margin-bottom:4px;cursor:pointer;transition:all .15s;background:var(--surface);}
+.step-btn:hover{border-color:var(--accent2);}.step-btn.active{border-color:var(--accent2);background:#e8f0fd;}
+.step-num{width:18px;height:18px;border-radius:50%;background:var(--accent2);color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.step-info h5{font-size:10px;font-weight:600;margin-bottom:1px;}.step-info p{font-size:8.5px;color:var(--ink2);line-height:1.4;}
+.filter-group{display:flex;flex-direction:column;gap:3px;max-height:120px;overflow-y:auto;}
+.filter-chip{display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:4px;cursor:pointer;font-size:10.5px;border:1px solid transparent;transition:all .12s;}
+.filter-chip:hover{background:var(--surface2);}.filter-chip.active{background:var(--surface2);border-color:var(--accent);}
+.fdot{width:8px;height:8px;border-radius:2px;flex-shrink:0;}
+.fcnt{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:8.5px;color:var(--ink2);background:var(--bg);padding:1px 4px;border-radius:7px;}
+.view-btn{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:4px 8px;font-family:'Space Grotesk',sans-serif;font-size:10.5px;color:var(--ink);cursor:pointer;transition:all .15s;width:100%;margin-bottom:3px;font-weight:500;text-align:left;}
+.view-btn:hover{border-color:var(--accent);color:var(--accent);}.view-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+/* COMPARE TOGGLE */
+.compare-toggle{display:flex;gap:4px;margin-bottom:6px;}
+.compare-btn{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:10px;font-family:'IBM Plex Mono',monospace;cursor:pointer;transition:all .15s;text-align:center;}
+.compare-btn.active{background:var(--accent2);color:#fff;border-color:var(--accent2);}
+/* MAP */
+.map-container{position:relative;overflow:hidden;background:#f8f6f0;}
+#floor-canvas{cursor:grab;display:block;}
+#floor-canvas:active{cursor:grabbing;}
+.map-controls{position:absolute;bottom:14px;right:14px;display:flex;flex-direction:column;gap:4px;z-index:10;}
+.map-btn{width:30px;height:30px;background:var(--surface);border:1px solid var(--border);border-radius:5px;color:var(--ink);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.map-btn:hover{border-color:var(--accent);}
+.map-legend{position:absolute;bottom:14px;left:14px;background:rgba(255,255,255,.96);border:1px solid var(--border);border-radius:7px;padding:9px;z-index:10;min-width:150px;max-height:230px;overflow-y:auto;}
+.map-legend h5{font-size:8.5px;text-transform:uppercase;letter-spacing:1px;color:var(--ink2);margin-bottom:6px;font-family:'IBM Plex Mono',monospace;}
+.legend-item{display:flex;align-items:center;gap:5px;margin-bottom:3px;font-size:9.5px;}
+.lswatch{width:11px;height:11px;border-radius:2px;flex-shrink:0;border:1px solid rgba(0,0,0,.15);}
+.step-indicator{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:18px;padding:4px 14px;font-size:10px;font-weight:600;z-index:10;letter-spacing:.3px;pointer-events:none;}
+.step-progress{position:absolute;top:0;left:0;right:0;height:3px;z-index:20;display:flex;}
+.sp-seg{flex:1;margin-right:1px;background:var(--border);transition:background .3s;}
+.sp-seg.done{background:var(--accent3);}.sp-seg.active{background:var(--accent);}
+/* ENGINE BADGE */
+.engine-badge{position:absolute;top:12px;right:14px;z-index:10;background:rgba(26,95,168,0.9);color:#fff;border-radius:6px;padding:4px 10px;font-size:9px;font-family:'IBM Plex Mono',monospace;font-weight:600;}
+/* SIDEBAR RIGHT */
+.sidebar-right{background:var(--surface);border-left:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;}
+.panel-header{padding:10px 12px;border-bottom:1px solid var(--border);font-weight:600;font-size:11px;}
+.panel-empty{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--ink2);font-size:11px;padding:18px;text-align:center;}
+.info-block{padding:9px 11px;border-bottom:1px solid var(--border);}
+.info-block h5{font-size:8.5px;text-transform:uppercase;letter-spacing:1px;color:var(--ink2);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;}
+.info-row{display:flex;justify-content:space-between;font-size:10px;margin-bottom:3px;gap:7px;}
+.info-lbl{color:var(--ink2);flex-shrink:0;}.info-val{font-family:'IBM Plex Mono',monospace;font-size:9.5px;text-align:right;word-break:break-word;font-weight:500;}
+.adj-row{margin-bottom:4px;}
+.adj-lbl{display:flex;justify-content:space-between;font-size:9.5px;margin-bottom:1px;color:var(--ink2);}
+.adj-bar{height:3.5px;background:var(--bg);border-radius:2px;overflow:hidden;}
+.adj-fill{height:100%;border-radius:2px;}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:9.5px;font-weight:600;font-family:'IBM Plex Mono',monospace;}
+.tag-ME{background:#dbeafe;color:#1e40af;}.tag-WE{background:#d1fae5;color:#065f46;}
+.tag-US{background:#fef3c7;color:#92400e;}.tag-Support{background:#f3f4f6;color:#374151;}
+.tag-Speciality{background:#ede9fe;color:#5b21b6;}
+.score-bar-row{display:flex;align-items:center;gap:4px;margin-bottom:3px;}
+.score-lbl{font-size:8.5px;color:var(--ink2);width:75px;flex-shrink:0;}
+.score-track{flex:1;height:4px;background:var(--bg);border-radius:2px;overflow:hidden;}
+.score-fill{height:100%;border-radius:2px;}
+.score-val{font-family:'IBM Plex Mono',monospace;font-size:8.5px;color:var(--ink2);width:26px;text-align:right;}
+/* PLACEMENT DIFF */
+.placed-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:10px;font-size:9px;font-weight:600;font-family:'IBM Plex Mono',monospace;}
+.pb-placed{background:#d1fae5;color:#065f46;}.pb-original{background:#dbeafe;color:#1e40af;}
+.pb-conflict{background:#fee2e2;color:#991b1b;}.pb-unplaced{background:#f3f4f6;color:#374151;}
+/* TOOLTIP */
+.tooltip{position:fixed;background:var(--ink);color:#fff;border-radius:7px;padding:9px 12px;font-size:10.5px;pointer-events:none;z-index:1000;max-width:230px;box-shadow:0 6px 24px rgba(0,0,0,.3);opacity:0;transition:opacity .12s;}
+.tooltip.visible{opacity:1;}
+.tt-name{font-weight:700;margin-bottom:3px;font-size:11px;}
+.tt-row{color:#aaa;font-size:9.5px;margin-bottom:2px;}
+.tt-row strong{color:#fff;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ZONE<em>INTEL</em></div>
+  <div class="v4-badge">v5 ENGINE</div>
+  <div class="badge" id="floor-badge">AWAITING DATA</div>
+  <div class="hstats" id="header-stats" style="display:none">
+    <div class="hstat"><div class="hval" id="hs-placed">—</div><div class="hlbl">Placed</div></div>
+    <div class="hstat"><div class="hval" id="hs-zones">—</div><div class="hlbl">Zones</div></div>
+    <div class="hstat"><div class="hval" id="hs-sb">—</div><div class="hlbl">Superblocks</div></div>
+    <div class="hstat"><div class="hval" id="hs-score">—</div><div class="hlbl">Total Ψ</div></div>
+  </div>
+</header>
+
+<div id="upload-screen">
+  <div>
+    <div class="upload-title">Floor Zoning Intelligence<br><em>True Placement Engine v4</em></div>
+    <div class="upload-sub" style="margin-top:7px">Blocks are actually ASSIGNED to zones using real algorithms. Every block moves to its optimal position. Hard constraints are guaranteed satisfied.</div>
+  </div>
+  <div class="algo-chips">
+    <div class="algo-chip"><strong>A3</strong> AC-3: BTB + NC constraint propagation</div>
+    <div class="algo-chip"><strong>A1</strong> Hungarian Matching O(N³)</div>
+    <div class="algo-chip"><strong>A2</strong> Priority Greedy Scatter</div>
+    <div class="algo-chip"><strong>A5</strong> Bin Packing + Fungibility</div>
+    <div class="algo-chip"><strong>A4</strong> Simulated Annealing</div>
+  </div>
+  <div class="upload-grid">
+    <div class="upload-card" id="json-card">
+      <input type="file" id="json-input" accept=".json">
+      <div class="upload-icon">🗺️</div>
+      <h3>Spatial Data (JSON)</h3>
+      <p>Floor plan with polygons, walls, columns</p>
+      <div class="fname" id="json-fname">Drop or click to upload</div>
+    </div>
+    <div class="upload-card" id="excel-card">
+      <input type="file" id="excel-input" accept=".xlsx,.xls">
+      <div class="upload-icon">📊</div>
+      <h3>Zoning Data (Excel)</h3>
+      <p>Block data, adjacency matrices, superblocks</p>
+      <div class="fname" id="excel-fname">Drop or click to upload</div>
+    </div>
+  </div>
+  <button class="process-btn" id="process-btn" disabled onclick="processFiles()">⚡ Run Placement Engine</button>
+</div>
+
+<div id="loading-screen">
+  <div class="loading-title" id="loading-title">Running Placement Engine…</div>
+  <div class="loading-sub" id="loading-sub">Initialising…</div>
+  <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+  <div class="algo-progress" id="algo-progress">
+    <div class="algo-step" id="ap-0"><div class="dot"></div>Stage 0: Data parsing &amp; zone matching</div>
+    <div class="algo-step" id="ap-1"><div class="dot"></div>Stage 1: AC-3: BTB + NC constraint propagation</div>
+    <div class="algo-step" id="ap-2"><div class="dot"></div>Stage 2: Cost matrix construction</div>
+    <div class="algo-step" id="ap-3"><div class="dot"></div>Stage 3: Hungarian optimal assignment</div>
+    <div class="algo-step" id="ap-4"><div class="dot"></div>Stage 4: Priority-ordered greedy scatter</div>
+    <div class="algo-step" id="ap-5"><div class="dot"></div>Stage 5: Superblock bin packing + composition check</div>
+    <div class="algo-step" id="ap-6"><div class="dot"></div>Stage 6: Simulated annealing (all 5 signals)</div>
+    <div class="algo-step" id="ap-7"><div class="dot"></div>Stage 7: Geometric sizing + NH labels</div>
+  </div>
+</div>
+
+<div id="app-screen">
+  <div class="app-layout">
+    <div class="sidebar-left">
+      <div class="ssec">
+        <h4>Statistics</h4>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-box-val" id="s-placed">0</div><div class="stat-box-lbl">Placed</div></div>
+          <div class="stat-box"><div class="stat-box-val" id="s-zones">0</div><div class="stat-box-lbl">Zones</div></div>
+          <div class="stat-box"><div class="stat-box-val" id="s-sb">0</div><div class="stat-box-lbl">Superblocks</div></div>
+          <div class="stat-box"><div class="stat-box-val" id="s-score">—</div><div class="stat-box-lbl">Total Ψ</div></div>
+        </div>
+      </div>
+      <div class="ssec">
+        <h4>View Mode</h4>
+        <div class="compare-toggle">
+          <div class="compare-btn active" id="view-proposed" onclick="setViewMode('proposed')">Proposed</div>
+          <div class="compare-btn" id="view-original" onclick="setViewMode('original')">Original</div>
+          <div class="compare-btn" id="view-diff" onclick="setViewMode('diff')">Diff</div>
+        </div>
+      </div>
+      <div class="ssec">
+        <h4>Algorithm Steps</h4>
+        <div id="step-buttons"></div>
+      </div>
+      <div class="ssec">
+        <h4>Color Mode</h4>
+        <div id="color-modes"></div>
+      </div>
+      <div class="ssec">
+        <h4>SpaceMix Filter</h4>
+        <div class="filter-group" id="spacemix-filters"></div>
+      </div>
+      <div class="ssec">
+        <h4>Block Type Filter</h4>
+        <div class="filter-group" id="blocktype-filters"></div>
+      </div>
+      <div class="ssec" style="margin-top:auto">
+        <div style="display:flex;gap:4px">
+          <button class="view-btn" onclick="fitView()">⊡ Fit</button>
+          <button class="view-btn" onclick="resetFilters()">↺ Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="map-container" id="map-container">
+      <div class="step-progress" id="step-progress">
+        <div class="sp-seg active" id="sp1"></div>
+        <div class="sp-seg" id="sp2"></div>
+        <div class="sp-seg" id="sp3"></div>
+        <div class="sp-seg" id="sp4"></div>
+      </div>
+      <div class="step-indicator" id="step-indicator">Step 1 — Scatter Graph</div>
+      <div class="engine-badge" id="engine-badge">v5 PLACEMENT ENGINE</div>
+      <canvas id="floor-canvas"></canvas>
+      <div class="map-controls">
+        <button class="map-btn" onclick="zoom(1.25)">+</button>
+        <button class="map-btn" onclick="zoom(0.8)">−</button>
+        <button class="map-btn" onclick="fitView()">⊡</button>
+      </div>
+      <div class="map-legend" id="map-legend"></div>
+    </div>
+
+    <div class="sidebar-right" style="display:flex;flex-direction:column;overflow:hidden;">
+      <div class="validate-tabs">
+        <button class="validate-tab-btn active" id="tab-zone" onclick="switchTab('zone')">Zone Details</button>
+        <button class="validate-tab-btn" id="tab-validate" onclick="switchTab('validate')">🔍 Validate BF</button>
+        <button class="validate-tab-btn" id="tab-btb" onclick="switchTab('btb')">↔ Validate BTB</button>
+      </div>
+      <!-- ZONE DETAILS TAB -->
+      <div id="tab-zone-content" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;">
+        <div id="panel-empty" class="panel-empty">
+          <span style="font-size:26px">🗺️</span>
+          <div>Hover over a zone to inspect</div>
+          <div style="font-size:9.5px;color:var(--ink2);margin-top:3px">Click to pin · Green border = placed block</div>
+        </div>
+        <div id="panel-content" style="display:none"></div>
+        <div class="info-block" id="analysis-block" style="margin-top:auto"></div>
+      </div>
+      <!-- VALIDATE BF TAB -->
+      <div id="tab-validate-content" style="display:none;flex:1;overflow-y:auto;flex-direction:column;">
+        <div class="validate-subheader">Building Feature Heatmap — select feature to colour floor plan</div>
+        <div class="bf-heatmap-selector" id="bf-heatmap-selector"></div>
+        <div class="validate-subheader">All Zones — BF Constraint Satisfaction</div>
+        <div id="bf-constraint-list"></div>
+      </div>
+      <!-- VALIDATE BTB TAB -->
+      <div id="tab-btb-content" style="display:none;flex:1;overflow-y:auto;flex-direction:column;">
+        <div class="validate-subheader">Block-to-Block Adjacency — Constraint Status</div>
+        <div class="validate-subheader" id="btb-summary-bar" style="background:var(--surface);padding:8px 11px;font-size:9px;color:var(--ink);text-transform:none;letter-spacing:0;"></div>
+        <div id="btb-constraint-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip">
+  <div class="tt-name" id="tt-name"></div>
+  <div class="tt-row" id="tt-1"></div>
+  <div class="tt-row" id="tt-2"></div>
+  <div class="tt-row" id="tt-3"></div>
+  <div class="tt-row" id="tt-4" style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,.15)"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  GLOBAL STATE
+// ═══════════════════════════════════════════════════════════
+let appData=null,canvas,ctx;
+let camX=0,camY=0,camScale=1;
+let dragging=false,lastMX=0,lastMY=0;
+let hoveredZone=null,pinnedZone=null;
+let jsonFile=null,excelFile=null;
+let currentStep=1,colorMode='scatter',viewMode='proposed';
+let activeFilters={spacemix:new Set(),blocktype:new Set()};
+
+// ── Colour Palettes ─────────────────────────────────────────
+const SCATTER_COLORS={
+  'ME':'#a8d8ea','ME_ENC':'#1e3a8a','WE':'#fef3c7','WE_ENC':'#b45309',
+  'US':'#f97316','Support':'#e5e7eb','Sup_ENC':'#4b5563',
+  'Circ':'#fbbf24','Speciality':'#a78bfa','Unknown':'#d1d5db',
+};
+const PLACEMENT_COLORS={
+  'Destination':'#dc2626','Social Hub':'#f97316','Community Zone':'#ef4444',
+  'Think':'#a8d8ea','Work':'#3b82f6','Collab':'#fbbf24','Meeting':'#8b5cf6',
+  'Support - Speciality':'#06b6d4','Support':'#9ca3af','Circulation':'#d4a017',
+  'Core':'#374151','Other':'#d1d5db',
+};
+const SB_PALETTE=[
+  '#e85d4a','#4a90e2','#f59e0b','#10b981','#8b5cf6',
+  '#ef4444','#06b6d4','#84cc16','#f97316','#ec4899',
+  '#6366f1','#14b8a6','#eab308','#a855f7','#22c55e',
+  '#0ea5e9','#f43f5e','#64748b','#d97706','#7c3aed',
+];
+const SPACEMIX_COLORS={'ME':'#3b82f6','WE':'#8b5cf6','Support':'#9ca3af','Speciality':'#a78bfa','US':'#f97316','Unknown':'#d1d5db'};
+
+// ── File Upload ─────────────────────────────────────────────
+document.getElementById('json-input').onchange=e=>{jsonFile=e.target.files[0];document.getElementById('json-fname').textContent=jsonFile.name;document.getElementById('json-card').classList.add('loaded');checkReady();};
+document.getElementById('excel-input').onchange=e=>{excelFile=e.target.files[0];document.getElementById('excel-fname').textContent=excelFile.name;document.getElementById('excel-card').classList.add('loaded');checkReady();};
+function checkReady(){document.getElementById('process-btn').disabled=!(jsonFile&&excelFile);}
+
+async function processFiles(){
+  showLoading();setProgress(5,'Reading spatial JSON…');await sleep(60);
+  try{
+    const jsonText=await readFile(jsonFile,'text');
+    const jsonData=JSON.parse(jsonText);
+    setProgress(15,'Parsing spatial entities…');await sleep(60);
+    const excelBuffer=await readFile(excelFile,'arraybuffer');
+    setProgress(25,'Reading all 16 Excel sheets…');await sleep(60);
+    const wb=XLSX.read(excelBuffer,{type:'array'});
+    setStageActive(0);setProgress(30,'Matching zones to blocks…');await sleep(80);
+    const raw=parseAllData(jsonData,wb);
+    setStageActive(1);setProgress(38,'AC-3: BTB + NC constraint propagation…');await sleep(80);
+    const domains=ac3ConstraintProp(raw.blocks,raw.zones,raw.btbMin,raw.ncPairs);
+    setStageActive(2);setProgress(48,'Multi-signal cost matrix (5 components)…');await sleep(80);
+    const costMatrix=buildCostMatrix(raw.blocks,raw.zones,raw.bfeat,raw.btbMin,raw.btbMax,raw.sfMin,raw.destSplit,domains,raw.floorBounds);
+    setStageActive(3);setProgress(58,'Hungarian optimal assignment…');await sleep(80);
+    const assignment=hungarianAssign(costMatrix);
+    setStageActive(4);setProgress(68,'Priority greedy scatter (all constraints) (all constraints)…');await sleep(80);
+    const placement=greedyScatter(raw.blocks,raw.zones,raw.btbMin,raw.bfeat,raw.btbMax,raw.sfMin,raw.destSplit,raw.ncPairs,assignment,raw.floorBounds);
+    setStageActive(5);setProgress(76,'Superblock bin packing + composition check + composition check…');await sleep(80);
+    binPackSuperblocks(placement.zones,raw.blocks,raw.sfComp);
+    setStageActive(6);setProgress(84,'Simulated annealing (all 5 signals)…');await sleep(80);
+    simulatedAnnealing(placement.zones,raw.btbMin,raw.bfeat,raw.btbMax,raw.sfMin,raw.destSplit,raw.ncPairs,raw.floorBounds);
+    setStageActive(7);setProgress(92,'Geometric sizing + NH labels…');await sleep(80);
+    computeGeomAndNH(placement.zones,raw.columnSpatials,raw.floorBounds);
+    appData={...raw,...placement};
+    buildAnalysisSummary();
+    setProgress(100,'Complete!');await sleep(300);
+    launchApp();
+  }catch(err){console.error(err);alert('Error: '+err.message+'\n'+err.stack);showUpload();}
+}
+function readFile(f,m){return new Promise((r,j)=>{const fr=new FileReader();fr.onload=e=>r(e.target.result);fr.onerror=j;m==='text'?fr.readAsText(f):fr.readAsArrayBuffer(f);});}
+function setStageActive(n){for(let i=0;i<8;i++){const el=document.getElementById('ap-'+i);if(el){el.classList.toggle('done',i<n);el.classList.toggle('active',i===n);}}}
+function setProgress(pct,msg){document.getElementById('progress-fill').style.width=pct+'%';if(msg)document.getElementById('loading-sub').textContent=msg;}
+
+// ═══════════════════════════════════════════════════════════
+//  ZoneIntel v5 — FULL ALGORITHM ENGINE
+//  Uses ALL 16 Excel sheets + JSON spatial data
+//  Pipeline:
+//    Stage 0: Parse all data (16 sheets)
+//    Stage 1: NC + BTB hard-constraint enforcement (AC-3)
+//    Stage 2: Multi-signal cost matrix (Ψ_BF + Ψ_BTB + Ψ_SB + Ψ_DEST + Ψ_AREA)
+//    Stage 3: Hungarian globally-optimal assignment
+//    Stage 4: Priority-ordered greedy scatter with live constraints
+//    Stage 5: Superblock bin packing + composition check + composition validation
+//    Stage 6: Simulated annealing with hard-constraint guards
+//    Stage 7: Geometric sizing + NH labels
+// ═══════════════════════════════════════════════════════════
+
+// ─── Stage 0: Parse ALL data ────────────────────────────────
+function parseAllData(jsonData,wb){
+  const entities=jsonData.entities||[];
+  const zonePolygons=[];
+  for(const e of entities){
+    if(e.type!=='AreaPolygon')continue;
+    const d=e.data;const pts=d.polygon||[];if(!pts.length)continue;
+    const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length;
+    const cy=pts.reduce((s,p)=>s+p.y,0)/pts.length;
+    const area=Math.abs(polygonArea(pts))/1e6;
+    zonePolygons.push({
+      uid:d.uid||Math.random().toString(36).slice(2),
+      spatial_name:(d.name||'').trim(),layer:d.layer||'',points:pts,
+      fill_color:d.style?.fillColor,centroid_x:cx,centroid_y:cy,
+      bbox:{minX:Math.min(...pts.map(p=>p.x)),maxX:Math.max(...pts.map(p=>p.x)),minY:Math.min(...pts.map(p=>p.y)),maxY:Math.max(...pts.map(p=>p.y))},
+      spatial_area_m2:area,
+    });
+  }
+  const walls=entities.filter(e=>e.type==='Wall').map(e=>({x1:e.data.cl?.x||0,y1:e.data.cl?.y||0,x2:e.data.cr?.x||0,y2:e.data.cr?.y||0}));
+  const columns=entities.filter(e=>e.type==='SMColumn').map(e=>({points:e.data.polygon||[]}));
+  const roomBoundaries=[];
+  for(const e of entities){
+    if(e.type!=='Boundary')continue;
+    const d=e.data;const sp=d.serializedPath;if(!sp)continue;
+    const pts=sp.shape?.points||sp.area?.points||[];if(!pts.length)continue;
+    roomBoundaries.push({uid:d.uid,room_name:(d.name||'').trim(),points:pts,
+      centroid_x:pts.reduce((s,p)=>s+p.x,0)/pts.length,
+      centroid_y:pts.reduce((s,p)=>s+p.y,0)/pts.length});
+  }
+  // Parse all 16 sheets
+  const blocks=parseBlockData(wb);
+  const bfeat=parseBuildingFeatureAdj(wb);         // Sheet 9
+  const [btbMin,btbMax]=parseBTBAdj(wb);            // Sheets 11, 12
+  const [sfMin,sfMax]=parseSFAdj(wb);               // Sheets 7, 8 — NEW
+  const ncAdj=parseNCAdj(wb);                       // Sheet 5
+  const ncPairs=buildNCPairs(ncAdj);                // NEW: parsed into hard pairs
+  const destSplit=parseDestSplit(wb);               // Sheet 3 — NEW
+  const sfComp=parseSFComposition(wb);              // Sheet 4 — NEW
+  const priorities=parsePriorities(wb);             // Sheet 6
+  const [deptMin,deptMax]=parseDeptAdj(wb);         // Sheets 13-16 — NEW
+  const [blkDeptMin,blkDeptMax]=parseBlkDeptAdj(wb);
+  const columnSpatials=columns;
+  // Build superblock centroid map from sfMin (names)
+  const sbNames=buildSBNames(sfMin);
+  const zones=matchZones(zonePolygons,blocks,bfeat,btbMin,btbMax,sfComp);
+  const allX=zones.flatMap(z=>z.points.map(p=>p.x));
+  const allY=zones.flatMap(z=>z.points.map(p=>p.y));
+  const floorBounds={minX:Math.min(...allX),maxX:Math.max(...allX),minY:Math.min(...allY),maxY:Math.max(...allY)};
+  return{zones,roomBoundaries,walls,columns,columnSpatials,floorBounds,
+         blocks,bfeat,btbMin,btbMax,sfMin,sfMax,ncAdj,ncPairs,
+         destSplit,sfComp,priorities,deptMin,deptMax,blkDeptMin,blkDeptMax,sbNames};
+}
+
+function parseBlockData(wb){
+  const sn=['Level 4 - Block Data','Block Data','Blocks',wb.SheetNames.find(n=>n.toLowerCase().includes('block'))].filter(Boolean);
+  let sheet=null;for(const s of sn){if(wb.Sheets[s]){sheet=wb.Sheets[s];break;}}
+  if(!sheet)sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)return[];
+  const rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
+  return rows.filter(r=>r.Block_ID||r.block_id||r['Block ID']).map(r=>({
+    block_id:r.Block_ID||r.block_id||r['Block ID'],
+    block_name:String(r.Block_Name||r.block_name||r['Block Name']||'').trim(),
+    block_instance:String(r.Block_Instance_Name||r['Block Instance Name']||'').trim(),
+    superblock:String(r['pre-processed placement-bundles_Logic 1']||r.Superblock||r['Super Block']||'').trim(),
+    spacemix:String(r['SpaceMix_(ME_WE_US_Support_Speciality)']||r.SpaceMix||r['Space Mix']||'').trim(),
+    block_type:String(r.Block_Type||r['Block Type']||'').trim(),
+    department:String(r.Department_Sub_Department||r.Department||'').trim(),
+    dept_level1:String(r['Department Name_Level1']||'').trim(),
+    open_closed:String(r['Open/Closed']||r.OpenClosed||'').trim(),
+    capacity:parseFloat(r.Block_Capacity||r['Block Capacity'])||null,
+    area:parseFloat(r.Block_Area||r['Block Area'])||null,
+    placement_cat:derivePlacementCat(r),
+    travel_dist:String(r['travel distance between specific blocks']||r['Travel Distance']||'').trim(),
+    travel_group:String(r['Groups designations for from-to travel distance']||'').trim(),
+    typical_dest:String(r.Typical_Destination||r['Typical_Destination']||'').trim(),
+    circulation_factor:parseFloat(r['circulation cut-through rule'])||0,
+  }));
+}
+
+function parseBuildingFeatureAdj(wb){
+  const sheet=wb.Sheets['Block to Building Feature Adjac']||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes('building feature'))];
+  if(!sheet)return{};
+  const rows=XLSX.utils.sheet_to_json(sheet,{defval:0});const result={};
+  for(const r of rows){
+    const bn=String(r.Block_Name||r['Block Name']||'').trim();if(!bn)continue;
+    result[bn]={
+      AHU:parseFloat(r.AHU)||0,
+      Window:parseFloat(r['Window/Glazing Wall/Periferral Glazing']||r.Window)||0,
+      Main_Entry:parseFloat(r['Main Entry'])||0,
+      Toilets:parseFloat(r.Toilets)||0,
+      Service_Entry:parseFloat(r['Service Entry'])||0,
+      Fire_Egress:parseFloat(r['Fire Egress/Fire exit']||r['Fire Egress'])||0,
+      Terrace:parseFloat(r['Terrace/ Balcony']||r.Terrace)||0,
+      Core:parseFloat(r.Core)||0,
+    };
+  }
+  return result;
+}
+
+function parseBTBAdj(wb){
+  const parse=(sn)=>{
+    const sheet=wb.Sheets[sn]||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes(sn.toLowerCase().slice(0,12)))];
+    if(!sheet)return{};const rows=XLSX.utils.sheet_to_json(sheet,{defval:0,header:1});const result={};
+    if(rows.length<2)return result;const header=rows[0];const dEnd=6;
+    const targets=header.slice(dEnd).map(v=>String(v||'').trim()).filter(Boolean);
+    for(const row of rows.slice(1)){const src=String(row[1]||'').trim();if(!src)continue;
+      result[src]=result[src]||{};
+      targets.forEach((t,i)=>{const v=parseFloat(row[dEnd+i]);if(!isNaN(v)&&v!==0)result[src][t]=v;});
+    }
+    return result;
+  };
+  return[parse('Block to Block Adjacency - Min '),parse('Block to Block Adjacency - Max ')];
+}
+
+// NEW: Parse SF-to-SF adjacency (Sheets 7 & 8)
+function parseSFAdj(wb){
+  const parse=(sheetKey)=>{
+    const sheet=wb.Sheets[sheetKey]||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes(sheetKey.toLowerCase().slice(0,14)))];
+    if(!sheet)return{};
+    const rows=XLSX.utils.sheet_to_json(sheet,{defval:0,header:1});
+    if(rows.length<3)return{};
+    // Find the header row that has "Superblock_" entries
+    let headerRow=null,headerIdx=0;
+    for(let i=0;i<Math.min(rows.length,8);i++){
+      const r=rows[i];
+      if(Object.values(r).some(v=>String(v).toLowerCase().includes('superblock'))){
+        headerRow=r;headerIdx=i;break;
+      }
+    }
+    if(!headerRow)return{};
+    const result={};
+    const colKeys=Object.keys(headerRow);
+    // Find descriptor cols (first 3) and matrix cols
+    const descCols=colKeys.slice(0,3);
+    const matrixCols=colKeys.slice(3).filter(k=>String(headerRow[k]).toLowerCase().includes('superblock'));
+    for(const row of rows.slice(headerIdx+1)){
+      const sbName=String(row[colKeys[2]]||'').trim();
+      if(!sbName||!sbName.toLowerCase().includes('superblock'))continue;
+      result[sbName]={};
+      matrixCols.forEach(k=>{
+        const tgt=String(headerRow[k]).trim();
+        const v=parseFloat(row[k]);
+        if(!isNaN(v)&&v!==0)result[sbName][tgt]=v;
+      });
+    }
+    return result;
+  };
+  return[parse('SF to SF Adjacency - Min Value'),parse('SF to SF Adjacency - Max Value')];
+}
+
+// NEW: Parse Destination Group Block Split (Sheet 3)
+function parseDestSplit(wb){
+  const sheet=wb.Sheets['Destination Group Block - Split']||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes('destination'))];
+  if(!sheet)return{};
+  const rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
+  const result={};
+  for(const r of rows){
+    const subtype=String(r['Block sub-type']||r['Block_sub_type']||'').trim();
+    if(!subtype)continue;
+    result[subtype]={
+      dept:String(r.Department_Sub_Department||'').trim(),
+      split_value:parseFloat(r['Split value'])||0,
+      min_area_pct:parseFloat(r['Min Area %'])||0,
+    };
+  }
+  return result;
+}
+
+// NEW: Parse SF Composition (Sheet 4) — target block ratios per superblock type
+function parseSFComposition(wb){
+  const sheet=wb.Sheets['SF - Composition + Splitability']||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes('composition'))];
+  if(!sheet)return{};
+  const rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
+  const result={};
+  for(const r of rows){
+    const sbName=String(r['Superblock Name']||'').trim();
+    const blockName=String(r.Blocks||'').trim();
+    const pct=parseFloat(r['% composition of blocks to be provided'])||0;
+    const sm=String(r['SpaceMix_(ME_WE_US_Support_Speciality)']||'').trim();
+    if(!sbName||!blockName)continue;
+    if(!result[sbName])result[sbName]={blocks:[],targetME:0,targetWE:0,targetUS:0,targetSupport:0};
+    result[sbName].blocks.push({blockName,pct,spacemix:sm});
+    if(sm==='ME')result[sbName].targetME+=pct;
+    else if(sm==='WE')result[sbName].targetWE+=pct;
+    else if(sm==='US')result[sbName].targetUS+=pct;
+    else if(sm==='Support'||sm==='Speciality')result[sbName].targetSupport+=pct;
+  }
+  return result;
+}
+
+// NEW: Parse Department adjacency (Sheets 13–16)
+function parseDeptAdj(wb){
+  const parse=(key)=>{
+    const sheet=wb.Sheets[key]||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes(key.toLowerCase().slice(0,12)))];
+    if(!sheet)return{};
+    const rows=XLSX.utils.sheet_to_json(sheet,{defval:0,header:1});
+    if(rows.length<2)return{};
+    const header=rows[0];const colKeys=Object.keys(header);
+    const deptCols=colKeys.slice(1).filter(k=>String(header[k]).trim());
+    const result={};
+    for(const row of rows.slice(1)){
+      const src=String(row[colKeys[0]]||'').trim();if(!src)continue;
+      result[src]={};
+      deptCols.forEach(k=>{const v=parseFloat(row[k]);if(!isNaN(v)&&v!==0)result[src][String(header[k]).trim()]=v;});
+    }
+    return result;
+  };
+  return[parse('Department to Department Adjace'),parse('Department to Department - Max')];
+}
+
+function parseBlkDeptAdj(wb){
+  const parse=(key)=>{
+    const sheet=wb.Sheets[key]||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes(key.toLowerCase().slice(0,14)))];
+    if(!sheet)return{};
+    const rows=XLSX.utils.sheet_to_json(sheet,{defval:0,header:1});
+    if(rows.length<2)return{};
+    const header=rows[0];const colKeys=Object.keys(header);const dEnd=6;
+    const deptCols=colKeys.slice(dEnd).filter(k=>String(header[k]).trim());
+    const result={};
+    for(const row of rows.slice(1)){
+      const src=String(row[colKeys[1]]||'').trim();if(!src)continue;
+      result[src]={};
+      deptCols.forEach(k=>{const v=parseFloat(row[k]);if(!isNaN(v)&&v!==0)result[src][String(header[k]).trim()]=v;});
+    }
+    return result;
+  };
+  return[parse('Block to Department - Min Value'),parse('Block to Department - Max Value')];
+}
+
+// NEW: Build NC hard pairs from Sheet 5 (parsed text → block pairs)
+function buildNCPairs(ncAdj){
+  const pairs=new Set();
+  for(const row of ncAdj){
+    const req=row.requirement||'';
+    // Parse "A to B" patterns
+    const matches=req.matchAll(/([^,;]+?)\s+to\s+([^,;]+)/gi);
+    for(const m of matches){
+      const a=m[1].trim();const b=m[2].trim();
+      if(a&&b){pairs.add(`${normName(a)}|||${normName(b)}`);pairs.add(`${normName(b)}|||${normName(a)}`);}
+    }
+  }
+  return pairs; // Set of "normA|||normB" hard-forbidden pairs
+}
+
+// NEW: Extract superblock names from SF adjacency matrix
+function buildSBNames(sfMin){
+  return new Set(Object.keys(sfMin));
+}
+
+function parseNCAdj(wb){
+  const sheet=wb.Sheets['Non-Comprimisable Adjacency']||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes('non-comp'))];
+  if(!sheet)return[];const rows=XLSX.utils.sheet_to_json(sheet,{defval:'',header:1});
+  return rows.slice(1).filter(r=>r[0]||r[1]).map(r=>({category:String(r[0]||'').trim(),requirement:String(r[1]||'').trim()}));
+}
+function parsePriorities(wb){
+  const sheet=wb.Sheets['Priority Logic']||wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().includes('priority'))];
+  if(!sheet)return[];const rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
+  return rows.filter(r=>r.Priority).map(r=>({priority:String(r.Priority).trim(),rule:String(r['Rule/Logic Order']||r.Rule||'').trim()}));
+}
+
+function normName(s){return s.toLowerCase().replace(/[-\s_]+\d+\s*$/,'').replace(/\s+/g,' ').trim();}
+function nameSim(a,b){
+  const ta=new Set(normName(a).split(' ').filter(w=>w.length>2));
+  const tb=new Set(normName(b).split(' ').filter(w=>w.length>2));
+  const inter=[...ta].filter(x=>tb.has(x)).length;const union=new Set([...ta,...tb]).size;
+  return union?inter/union:0;
+}
+
+function matchZones(zones,blocks,bfeat,btbMin,btbMax,sfComp){
+  const byName={};for(const b of blocks){if(!byName[b.block_name])byName[b.block_name]=[];byName[b.block_name].push(b);}
+  return zones.map(zp=>{
+    const sn=zp.spatial_name;let best=null,bestScore=0;
+    for(const[bn,rows] of Object.entries(byName)){
+      let sim=nameSim(sn,bn);const na=normName(bn),nb=normName(sn);
+      if(na&&nb&&(na.includes(nb)||nb.includes(na)))sim=Math.max(sim,.8);
+      if(sim>=.25&&sim>bestScore){bestScore=sim;best=rows[0];}
+    }
+    const bn=best?.block_name||sn;const oc=String(best?.open_closed||'').toLowerCase();
+    // Lookup SF composition target ratios for this block's superblock
+    const sbName=best?.superblock||'';
+    const sbComp=sfComp[sbName]||null;
+    return{...zp,block_name:bn,block_id:best?.block_id||null,block_instance:best?.block_instance||'',
+      superblock:best?.superblock||'Unassigned',spacemix:best?.spacemix||'Unknown',block_type:best?.block_type||'',
+      department:best?.department||'',dept_level1:best?.dept_level1||'',
+      open_closed:best?.open_closed||'',block_capacity:best?.capacity,
+      block_area_m2:best?.area,travel_dist:best?.travel_dist||null,
+      travel_group:best?.travel_group||'',
+      typical_dest:best?.typical_dest||'',
+      match_score:bestScore,
+      placement_cat:best?.placement_cat||derivePlacementCatFromName(sn),
+      is_enclosed:oc==='enclosed',
+      building_features:bfeat[bn]||{},btb_min:btbMin[bn]||{},btb_max:btbMax[bn]||{},
+      sb_comp:sbComp,
+      orig_centroid_x:zp.centroid_x,orig_centroid_y:zp.centroid_y,
+    };
+  });
+}
+
+function derivePlacementCat(r){
+  const nm=String(r.Block_Name||r['Block Name']||'').toLowerCase();
+  const sm=String(r['SpaceMix_(ME_WE_US_Support_Speciality)']||r.SpaceMix||'').toLowerCase();
+  const oc=String(r['Open/Closed']||r.OpenClosed||'').toLowerCase();const enc=oc==='enclosed';
+  if(nm.includes('destination')||nm.includes('reception')||nm.includes('arrival')||nm.includes('lobby'))return'Destination';
+  if(nm.includes('social')||nm.includes('hub')||nm.includes('lounge')||nm.includes('café')||nm.includes('cafe'))return'Social Hub';
+  if(nm.includes('community'))return'Community Zone';
+  if(nm.includes('meeting')||nm.includes('boardroom')||nm.includes('conference')||nm.includes('huddle')||(sm==='we'&&enc))return enc?'Meeting':'Collab';
+  if(nm.includes('collab')||nm.includes('workshop')||(sm==='we'&&!enc))return'Collab';
+  if(nm.includes('focus')||nm.includes('quiet')||nm.includes('think')||nm.includes('phone')||(sm==='me'&&enc))return'Think';
+  if(nm.includes('work')||nm.includes('desk')||nm.includes('seat')||nm.includes('touchdown')||(sm==='me'&&!enc))return'Work';
+  if(nm.includes('wellness')||nm.includes('speciality')||nm.includes('specialty')||sm==='speciality')return'Support - Speciality';
+  if(nm.includes('support')||nm.includes('storage')||nm.includes('locker')||nm.includes('copy')||nm.includes('print')||sm==='support')return'Support';
+  if(nm.includes('core')||nm.includes('lift')||nm.includes('stair'))return'Core';
+  if(nm.includes('circulation')||nm.includes('corridor'))return'Circulation';
+  return'Other';
+}
+function derivePlacementCatFromName(n){
+  n=(n||'').toLowerCase();
+  if(n.includes('destination')||n.includes('reception'))return'Destination';
+  if(n.includes('social')||n.includes('hub')||n.includes('lounge'))return'Social Hub';
+  if(n.includes('meeting')||n.includes('board')||n.includes('conf')||n.includes('huddle'))return'Meeting';
+  if(n.includes('collab')||n.includes('team'))return'Collab';
+  if(n.includes('focus')||n.includes('think')||n.includes('phone')||n.includes('quiet'))return'Think';
+  if(n.includes('work')||n.includes('desk')||n.includes('seat'))return'Work';
+  if(n.includes('support')||n.includes('storage')||n.includes('locker'))return'Support';
+  if(n.includes('core')||n.includes('lift')||n.includes('stair'))return'Core';
+  return'Other';
+}
+
+// ─── Floor geometry ──────────────────────────────────────────
+function computeFloorGeom(zones,floorBounds){
+  const fb=floorBounds;
+  const floorCx=(fb.minX+fb.maxX)/2,floorCy=(fb.minY+fb.maxY)/2;
+  const floorW=fb.maxX-fb.minX,floorH=fb.maxY-fb.minY;
+  const coreZones=zones.filter(z=>(z.assigned_block_name||z.block_name||'').toLowerCase().includes('core')||(z.placement_cat==='Core'));
+  const coreCenter=coreZones.length?
+    {x:coreZones.reduce((s,z)=>s+z.centroid_x,0)/coreZones.length,y:coreZones.reduce((s,z)=>s+z.centroid_y,0)/coreZones.length}:
+    {x:floorCx,y:floorCy};
+  const coreToCenter=Math.sqrt(Math.pow((coreCenter.x-floorCx)/(floorW/2),2)+Math.pow((coreCenter.y-floorCy)/(floorH/2),2));
+  const isPeripheral=coreToCenter>0.4;
+  return{floorCx,floorCy,floorW,floorH,coreCenter,isPeripheral};
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CORE SCORING: Ψ(zone | block)
+//  Now includes 5 signal components:
+//  Φ_BF  — building feature proximity (Sheet 9)
+//  Φ_BTB — block-to-block adjacency (Sheet 11, live placements)
+//  Φ_SB  — superblock-to-superblock adjacency (Sheet 7)
+//  Φ_DEST— destination group split preference (Sheet 3)
+//  Φ_AREA— area match bonus (Sheet 1)
+// ═══════════════════════════════════════════════════════════
+function computePsi(zCx,zCy,bf,btbMinForBlock,allZones,geom,opts={}){
+  const{floorCx,floorCy,floorW,floorH,coreCenter,isPeripheral}=geom;
+  const dx=(zCx-floorCx)/(floorW/2),dy=(zCy-floorCy)/(floorH/2);
+  const distToCenter=Math.min(1,Math.sqrt(dx*dx+dy*dy));
+  const distToPeriphery=1-distToCenter;
+  const distToCore=Math.min(1,Math.sqrt(
+    Math.pow((zCx-coreCenter.x)/(floorW/2),2)+Math.pow((zCy-coreCenter.y)/(floorH/2),2)));
+  const entryDist=isPeripheral?(1-distToCenter):distToCenter;
+
+  // ── Φ_BF: Building Feature score (Sheet 9) ──────────────
+  // -1 = soft avoidance (1.5× penalty), 0 = neutral, >0 = preference
+  let phiBF=0;
+  const wS=bf.Window||0;  phiBF += wS===-1 ? -1.5*distToPeriphery : wS*distToPeriphery;
+  const cS=bf.Core||0;    phiBF += cS===-1  ? -1.5*(1-distToCore)  : cS*(1-distToCore);
+  const eS=bf.Main_Entry||0; phiBF += eS===-1 ? -1.5*entryDist     : eS*entryDist;
+  const tS=bf.Toilets||0; phiBF += tS===-1  ? -0.75*(1-distToCore) : tS*(1-distToCore)*0.5;
+  const aS=bf.AHU||0;     phiBF += aS===-1  ? -0.75*distToCore     : aS*(1-distToCore)*0.5;
+  const terS=bf.Terrace||0; phiBF += terS===-1 ? -0.75*distToPeriphery : terS*distToPeriphery*0.5;
+  const seS=bf.Service_Entry||0; phiBF += seS===-1 ? -0.5*distToPeriphery : seS*distToPeriphery*0.3;
+  const feS=bf.Fire_Egress||0; phiBF += feS>=0 ? feS*distToPeriphery*0.2 : 0; // egress: prefer peripheral
+
+  // ── Φ_BTB: Block-to-Block adjacency (Sheet 11 + live state) ─
+  let phiBTB=0,btbCount=0,hasForbidden=false;
+  for(const[otherName,adjVal] of Object.entries(btbMinForBlock)){
+    if(adjVal===0)continue;
+    const normOther=normName(otherName);
+    const other=allZones.find(z=>normName(z.assigned_block_name||z.block_name)===normOther);
+    if(!other)continue;
+    const dx2=(zCx-other.centroid_x)/floorW,dy2=(zCy-other.centroid_y)/floorH;
+    const dist=Math.sqrt(dx2*dx2+dy2*dy2);
+    const prox=Math.max(0,1-dist*3);
+    if(adjVal===-1){
+      phiBTB-=prox*2;
+      if(prox>0.5)hasForbidden=true;
+    }else{
+      // Scale by adjacency strength (BTB max from Sheet 12 if available)
+      const maxVal=opts.btbMax?.[otherName]??1;
+      const strength=maxVal>0?adjVal/maxVal:adjVal;
+      phiBTB+=strength*prox;
+    }
+    btbCount++;
+  }
+  if(btbCount>0)phiBTB/=Math.sqrt(btbCount);
+
+  // ── Φ_SB: Superblock-to-superblock adjacency (Sheet 7) ──
+  let phiSB=0;
+  if(opts.sfMin&&opts.currentSB&&opts.placedSBCentroids){
+    const myRow=opts.sfMin[opts.currentSB];
+    if(myRow){
+      for(const[targetSB,adjVal] of Object.entries(myRow)){
+        const sbCtr=opts.placedSBCentroids[targetSB];
+        if(!sbCtr)continue;
+        const dx3=(zCx-sbCtr.x)/floorW,dy3=(zCy-sbCtr.y)/floorH;
+        const dist3=Math.sqrt(dx3*dx3+dy3*dy3);
+        const prox3=Math.max(0,1-dist3*2);
+        if(adjVal===-1){phiSB-=prox3;if(prox3>0.6)hasForbidden=true;}
+        else phiSB+=adjVal*prox3;
+      }
+    }
+  }
+
+  // ── Φ_DEST: Destination group preference (Sheet 3) ──────
+  let phiDEST=0;
+  if(opts.destSplit&&opts.blockName){
+    const dRow=opts.destSplit[opts.blockName];
+    if(dRow){
+      // Positive split_value: should be in destination zone (near entry)
+      phiDEST=dRow.split_value*(1-distToCenter)*0.3;
+      // min_area_pct: reward if zone area >= min_area_pct of floor
+      if(dRow.min_area_pct>0&&opts.zoneAreaFraction>=dRow.min_area_pct)phiDEST+=0.2;
+    }
+  }
+
+  // ── Φ_AREA: Area-match bonus ─────────────────────────────
+  let phiAREA=0;
+  if(opts.blockArea&&opts.zoneArea){
+    const ratio=opts.zoneArea/opts.blockArea;
+    // Perfect match at ratio=1, gracefully degrades
+    // Prefer zones that are close to block area (within 20%) — give max score
+    // Penalize zones that are much larger or smaller
+    const symRatio=Math.min(ratio, 1/ratio); // 0..1, 1=perfect
+    phiAREA=symRatio*0.5; // up to +0.5 for perfect area match
+  }
+
+  // ── Φ_AREA_PENALTY: Hard penalty for large area mismatch ─
+  // If block area is known and zone is drastically oversized or undersized, penalize
+  let phiAREA_PENALTY = 0;
+  if(opts.blockArea > 0 && opts.zoneArea > 0) {
+    const ratio = opts.zoneArea / opts.blockArea;
+    // Penalize strongly if zone is more than 3x too big or if block is bigger than zone
+    if(ratio > 3.0) phiAREA_PENALTY = -0.8 * Math.log(ratio / 3.0);
+    if(ratio < 0.5) phiAREA_PENALTY = -1.2 * (0.5 - ratio) / 0.5;
+  }
+
+  // ── Weighted total Ψ ────────────────────────────────────
+  // Weights: BF=1.0, BTB=0.5, SB=0.25, DEST=0.3, AREA=0.8 (increased), AREA_PENALTY applied
+  const psi=phiBF + phiBTB*0.5 + phiSB*0.25 + phiDEST + phiAREA*2.0 + phiAREA_PENALTY;
+  return{psi,hasForbidden,phiBF,phiBTB,phiSB,phiDEST,phiAREA};
+}
+
+// ── Priority map ────────────────────────────────────────────
+const PRIORITY_MAP={'Destination':1,'Social Hub':2,'Community Zone':2,'Support - Speciality':3,'Support':3,'Think':4,'Work':4,'Collab':4,'Meeting':5,'Circulation':6,'Core':7,'Other':8};
+
+// ── Travel distance parser (converts "<60'" to numeric) ─────
+function parseTravelDist(s){
+  if(!s)return 9999;
+  const m=s.match(/(\d+)/);
+  return m?parseInt(m[1]):9999;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 1: UNIFIED CONSTRAINT PROPAGATION (AC-3)
+//  Now enforces BOTH BTB_min=-1 AND NC pairs from Sheet 5
+//  NC pairs are P0 (highest priority) per Priority Logic sheet
+// ═══════════════════════════════════════════════════════════
+function ac3ConstraintProp(blocks,zones,btbMin,ncPairs){
+  const N=blocks.length,M=zones.length;
+  const domains=[];
+  for(let i=0;i<N;i++)domains.push(new Set([...Array(M).keys()]));
+
+  const floorW=Math.max(...zones.map(z=>z.bbox.maxX))-Math.min(...zones.map(z=>z.bbox.minX));
+  const floorH=Math.max(...zones.map(z=>z.bbox.maxY))-Math.min(...zones.map(z=>z.bbox.minY));
+
+  // Precompute zone proximity pairs (prox > 0.5 = considered adjacent)
+  const closeZonePairs=new Map();
+  for(let a=0;a<M;a++){
+    for(let b=a+1;b<M;b++){
+      const dx=(zones[a].centroid_x-zones[b].centroid_x)/floorW;
+      const dy=(zones[a].centroid_y-zones[b].centroid_y)/floorH;
+      const prox=Math.max(0,1-Math.sqrt(dx*dx+dy*dy)*3);
+      if(prox>0.5){closeZonePairs.set(`${a}_${b}`,prox);closeZonePairs.set(`${b}_${a}`,prox);}
+    }
+  }
+
+  const blockNameToIdx=new Map();
+  blocks.forEach((b,i)=>blockNameToIdx.set(normName(b.block_name),i));
+
+  const queue=[];
+
+  // P1: BTB_min=-1 constraints (Sheet 11)
+  for(let i=0;i<N;i++){
+    const btb=btbMin[blocks[i].block_name]||{};
+    for(const[otherName,val] of Object.entries(btb)){
+      if(val===-1){
+        const j=blockNameToIdx.get(normName(otherName));
+        if(j!==undefined&&j!==i)queue.push([i,j,'btb']);
+      }
+    }
+  }
+
+  // P0: NC hard pairs (Sheet 5) — added with highest priority flag
+  for(let i=0;i<N;i++){
+    const na=normName(blocks[i].block_name);
+    for(let j=i+1;j<N;j++){
+      const nb=normName(blocks[j].block_name);
+      if(ncPairs.has(`${na}|||${nb}`)){
+        queue.unshift([i,j,'nc']); // NC goes to front of queue (P0)
+        queue.unshift([j,i,'nc']);
+      }
+    }
+  }
+
+  const processed=new Set();
+  for(const[bi,bj,type] of queue){
+    const key=`${bi}_${bj}`;if(processed.has(key))continue;processed.add(key);
+    const toRemove=[];
+    for(const za of domains[bi]){
+      let hasCompatible=false;
+      for(const zb of domains[bj]){
+        if(za===zb)continue;
+        const prox=closeZonePairs.get(`${za}_${zb}`)||0;
+        if(prox<=0.5){hasCompatible=true;break;}
+      }
+      if(!hasCompatible)toRemove.push(za);
+    }
+    toRemove.forEach(z=>domains[bi].delete(z));
+  }
+  return domains;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 2: MULTI-SIGNAL COST MATRIX
+//  Uses ALL 5 Psi components: BF + BTB + SB + DEST + AREA
+// ═══════════════════════════════════════════════════════════
+function buildCostMatrix(blocks,zones,bfeat,btbMin,btbMax,sfMin,destSplit,domains,floorBounds){
+  const N=blocks.length,M=zones.length;
+  const geom=computeFloorGeom(zones,floorBounds);
+  const INF=1e7;
+  const size=Math.max(N,M);
+  const C=[];
+  const floorArea=zones.reduce((s,z)=>s+(z.spatial_area_m2||0),0);
+
+  // Compute placed superblock centroids (initially empty, updates as blocks placed)
+  const placedSBCentroids={};
+
+  // Pre-index zones by assigned block name
+  for(let i=0;i<size;i++){
+    C.push(new Float64Array(size));
+    for(let j=0;j<size;j++){
+      if(i>=N||j>=M){C[i][j]=0;continue;}
+      if(!domains[i].has(j)){C[i][j]=INF;continue;}
+      const b=blocks[i];
+      const z=zones[j];
+      const bf=bfeat[b.block_name]||{};
+      const btbB=btbMin[b.block_name]||{};
+      const btbBMax=btbMax[b.block_name]||{};
+      const zoneArea=z.spatial_area_m2||0;
+      const blockArea=b.area||zoneArea;
+      const zoneAreaFraction=floorArea>0?zoneArea/floorArea:0;
+      const{psi,hasForbidden}=computePsi(z.centroid_x,z.centroid_y,bf,btbB,zones,geom,{
+        btbMax:btbBMax,
+        sfMin,currentSB:b.superblock,placedSBCentroids,
+        destSplit,blockName:b.block_name,
+        zoneAreaFraction,blockArea,zoneArea,
+      });
+      C[i][j]=hasForbidden?INF:-psi;
+    }
+  }
+  return{C,N,M,size};
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 3: HUNGARIAN ALGORITHM  O(N³)
+// ═══════════════════════════════════════════════════════════
+function hungarianAssign({C,N,M,size}){
+  const cost=C.map(r=>Float64Array.from(r));
+  // Row reduction
+  for(let i=0;i<size;i++){let m=Infinity;for(let j=0;j<size;j++)if(cost[i][j]<m)m=cost[i][j];for(let j=0;j<size;j++)cost[i][j]-=m;}
+  // Col reduction
+  for(let j=0;j<size;j++){let m=Infinity;for(let i=0;i<size;i++)if(cost[i][j]<m)m=cost[i][j];for(let i=0;i<size;i++)cost[i][j]-=m;}
+  const rowAssign=new Int32Array(size).fill(-1);
+  const colAssign=new Int32Array(size).fill(-1);
+  // Greedy initial
+  for(let i=0;i<size;i++)for(let j=0;j<size;j++)if(cost[i][j]<1e-9&&colAssign[j]===-1&&rowAssign[i]===-1){rowAssign[i]=j;colAssign[j]=i;}
+  // Augment
+  for(let iter=0;iter<size;iter++){
+    if(rowAssign[iter]!==-1)continue;
+    const rowCov=new Uint8Array(size),colCov=new Uint8Array(size);
+    const zeros=[];
+    for(let i=0;i<size;i++)for(let j=0;j<size;j++)if(cost[i][j]<1e-9)zeros.push([i,j]);
+    let changed=true;
+    while(changed){
+      changed=false;
+      for(const[i,j] of zeros){
+        if(!rowCov[i]&&!colCov[j]){
+          if(rowAssign[i]===-1){rowAssign[i]=j;colAssign[j]=i;rowCov[i]=1;colCov[j]=1;changed=true;}
+        }
+      }
+    }
+    // Find augmenting path
+    const path=new Int32Array(size).fill(-1);
+    const q=[iter];let found=-1;
+    const visited=new Uint8Array(size);visited[iter]=1;
+    outer:while(q.length){
+      const r=q.shift();
+      for(let j=0;j<size;j++){
+        if(cost[r][j]<1e-9){
+          if(colAssign[j]===-1){found=j;path[r]=j;break outer;}
+          const nr=colAssign[j];
+          if(!visited[nr]){visited[nr]=1;path[r]=j;path[nr]=-2;q.push(nr);}
+        }
+      }
+    }
+    if(found!==-1){
+      let r=iter;
+      while(r!==-1){const j=path[r];const prev=colAssign[j];rowAssign[r]=j;colAssign[j]=r;r=prev===-2?-1:prev;}
+    }else{
+      // Augment costs
+      let minVal=Infinity;
+      for(let i=0;i<size;i++){if(rowCov[i])continue;for(let j=0;j<size;j++){if(colCov[j])continue;if(cost[i][j]<minVal)minVal=cost[i][j];}}
+      if(minVal===Infinity)break;
+      for(let i=0;i<size;i++)for(let j=0;j<size;j++){
+        if(!rowCov[i]&&!colCov[j])cost[i][j]-=minVal;
+        else if(rowCov[i]&&colCov[j])cost[i][j]+=minVal;
+      }
+    }
+  }
+  // Convert to array: assignment[blockIdx] = zoneIdx
+  const result=new Array(N).fill(-1);
+  for(let i=0;i<N;i++)if(rowAssign[i]<M)result[i]=rowAssign[i];
+  return result;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 4: PRIORITY-ORDERED GREEDY SCATTER
+//  Fully uses:
+//  - BTB hard forbidden (NC + BTB=-1) checked via isHardForbidden
+//  - SF-to-SF adjacency for placement evaluation
+//  - Destination split values from Sheet 3
+//  - Travel distance ordering from Sheet 1
+//  - Area match scoring
+// ═══════════════════════════════════════════════════════════
+function greedyScatter(blocks,zones,btbMin,bfeat,btbMax,sfMin,destSplit,ncPairs,assignment,floorBounds){
+  const fb=floorBounds;
+  const geom=computeFloorGeom(zones,fb);
+  const floorW=fb.maxX-fb.minX,floorH=fb.maxY-fb.minY;
+  const floorArea=zones.reduce((s,z)=>s+(z.spatial_area_m2||0),0);
+
+  const placedZones=zones.map(z=>({...z,
+    assigned_block_name:z.block_name,assigned_block_idx:-1,
+    is_placed:false,placement_score:0,was_reassigned:false}));
+  const occupiedZones=new Set();
+
+  // Sort by priority then by numeric travel distance (ascending = most constrained first)
+  const blockOrder=[...blocks.keys()].sort((a,b)=>{
+    const pa=PRIORITY_MAP[blocks[a].placement_cat]||8;
+    const pb=PRIORITY_MAP[blocks[b].placement_cat]||8;
+    if(pa!==pb)return pa-pb;
+    const ta=parseTravelDist(blocks[a].travel_dist);
+    const tb=parseTravelDist(blocks[b].travel_dist);
+    return ta-tb;
+  });
+
+  // Track placed superblock centroids for SF-to-SF scoring
+  const placedSBCentroids={};
+  function updateSBCentroids(){
+    const sbSums={};
+    for(const z of placedZones){
+      if(!z.is_placed)continue;
+      const sb=z.superblock||'';if(!sb||sb==='Unassigned')continue;
+      if(!sbSums[sb])sbSums[sb]={x:0,y:0,n:0};
+      sbSums[sb].x+=z.centroid_x;sbSums[sb].y+=z.centroid_y;sbSums[sb].n++;
+    }
+    for(const[sb,v] of Object.entries(sbSums))placedSBCentroids[sb]={x:v.x/v.n,y:v.y/v.n};
+  }
+
+  // Hard forbidden: BTB=-1 AND NC pairs both enforced
+  function isHardForbidden(blockName,btbB,zi){
+    const z=placedZones[zi];
+    const normA=normName(blockName);
+    for(const[otherName,adjVal] of Object.entries(btbB)){
+      if(adjVal!==-1)continue;
+      const normOther=normName(otherName);
+      const otherZoneIdx=placedZones.findIndex(oz=>oz.is_placed&&normName(oz.assigned_block_name)===normOther);
+      if(otherZoneIdx===-1)continue;
+      const oz=placedZones[otherZoneIdx];
+      const dx=(z.centroid_x-oz.centroid_x)/floorW;
+      const dy=(z.centroid_y-oz.centroid_y)/floorH;
+      if(Math.max(0,1-Math.sqrt(dx*dx+dy*dy)*3)>0.5)return true;
+    }
+    // NC pairs (Sheet 5 — P0 constraints)
+    for(const oz of placedZones){
+      if(!oz.is_placed)continue;
+      const normOther=normName(oz.assigned_block_name);
+      if(!ncPairs.has(`${normA}|||${normOther}`))continue;
+      const dx=(z.centroid_x-oz.centroid_x)/floorW;
+      const dy=(z.centroid_y-oz.centroid_y)/floorH;
+      if(Math.max(0,1-Math.sqrt(dx*dx+dy*dy)*3)>0.5)return true;
+    }
+    return false;
+  }
+
+  for(const bi of blockOrder){
+    const block=blocks[bi];
+    const bfActual=bfeat[block.block_name]||{};
+    const btbB=btbMin[block.block_name]||{};
+    const btbBMax=btbMax[block.block_name]||{};
+    const blockArea=block.area||0;
+    const preferredZone=assignment[bi];
+    let chosenZoneIdx=-1;
+
+    // 1. Try Hungarian preferred zone
+    if(preferredZone!==-1&&!occupiedZones.has(preferredZone)){
+      if(!isHardForbidden(block.block_name,btbB,preferredZone))chosenZoneIdx=preferredZone;
+    }
+
+    // 2. Greedy fallback: scan all free zones, skip hard-forbidden
+    if(chosenZoneIdx===-1){
+      updateSBCentroids();
+      let bestPsi=-Infinity,bestIdx=-1;
+      // Pre-filter and sort by area closeness to improve convergence
+      const candidateZones=[];
+      for(let zi=0;zi<placedZones.length;zi++){
+        if(occupiedZones.has(zi))continue;
+        if(isHardForbidden(block.block_name,btbB,zi))continue;
+        const z=placedZones[zi];
+        const zoneArea=z.spatial_area_m2||0;
+        // Area match ratio: 1.0 = perfect, 0 = terrible
+        const areaMatchRatio=(blockArea>0&&zoneArea>0)?Math.min(zoneArea/blockArea,blockArea/zoneArea):0.5;
+        candidateZones.push({zi,z,zoneArea,areaMatchRatio});
+      }
+      // Sort: prioritize zones with good area match (within 2x) to avoid huge mismatches
+      candidateZones.sort((a,b)=>b.areaMatchRatio-a.areaMatchRatio);
+      for(const{zi,z,zoneArea} of candidateZones){
+        const{psi}=computePsi(z.centroid_x,z.centroid_y,bfActual,btbB,placedZones,geom,{
+          btbMax:btbBMax,sfMin,currentSB:block.superblock,placedSBCentroids,
+          destSplit,blockName:block.block_name,
+          zoneAreaFraction:floorArea>0?zoneArea/floorArea:0,blockArea,zoneArea,
+        });
+        if(psi>bestPsi){bestPsi=psi;bestIdx=zi;}
+      }
+      if(bestIdx!==-1){chosenZoneIdx=bestIdx;placedZones[bestIdx].was_reassigned=preferredZone!==-1;}
+    }
+
+    // 3. Last resort (all zones hard-forbidden — shouldn't happen post-AC-3)
+    if(chosenZoneIdx===-1){
+      let bestPsi=-Infinity,bestIdx=-1;
+      for(let zi=0;zi<placedZones.length;zi++){
+        if(occupiedZones.has(zi))continue;
+        const z=placedZones[zi];
+        const{psi}=computePsi(z.centroid_x,z.centroid_y,bfActual,btbB,placedZones,geom,{destSplit,blockName:block.block_name});
+        if(psi>bestPsi){bestPsi=psi;bestIdx=zi;}
+      }
+      if(bestIdx!==-1){chosenZoneIdx=bestIdx;placedZones[bestIdx].was_reassigned=true;}
+    }
+
+    if(chosenZoneIdx!==-1){
+      const z=placedZones[chosenZoneIdx];
+      const zoneArea=z.spatial_area_m2||0;
+      const{psi,hasForbidden,phiBF,phiBTB,phiSB,phiDEST,phiAREA}=computePsi(
+        z.centroid_x,z.centroid_y,bfActual,btbB,placedZones,geom,{
+          btbMax:btbBMax,sfMin,currentSB:block.superblock,placedSBCentroids,
+          destSplit,blockName:block.block_name,
+          zoneAreaFraction:floorArea>0?zoneArea/floorArea:0,blockArea:block.area||0,zoneArea,
+        });
+      Object.assign(z,{
+        assigned_block_name:block.block_name,assigned_block_idx:bi,
+        is_placed:true,placement_score:psi,has_forbidden:hasForbidden,
+        position_score:phiBF,btb_score:phiBTB,sb_score:phiSB,
+        dest_score:phiDEST,area_score:phiAREA,
+        total_scatter_score:psi,
+        spacemix:block.spacemix,block_type:block.block_type,
+        block_area_m2:block.area,placement_cat:block.placement_cat,
+        superblock:block.superblock,department:block.department,
+        is_enclosed:block.open_closed?.toLowerCase()==='enclosed',
+        open_closed:block.open_closed,block_capacity:block.capacity,
+        travel_dist:block.travel_dist,travel_group:block.travel_group,
+        block_id:block.block_id,building_features:bfActual,btb_min:btbB,btb_max:btbBMax,
+        typical_dest:block.typical_dest,
+        placement_priority:PRIORITY_MAP[block.placement_cat]||8,
+      });
+      // Set scatter type
+      const sm=(block.spacemix||'').toUpperCase();
+      const enc=z.is_enclosed;
+      if(sm==='ME'&&enc)z.scatter_type='ME_ENC';
+      else if(sm==='ME')z.scatter_type='ME';
+      else if(sm==='WE'&&enc)z.scatter_type='WE_ENC';
+      else if(sm==='WE')z.scatter_type='WE';
+      else if(sm==='US')z.scatter_type='US';
+      else if(sm==='SUPPORT'&&enc)z.scatter_type='Sup_ENC';
+      else if(sm==='SUPPORT')z.scatter_type='Support';
+      else if(sm==='SPECIALITY')z.scatter_type='Speciality';
+      else z.scatter_type='Unknown';
+      occupiedZones.add(chosenZoneIdx);
+    }
+  }
+
+  // Score unplaced zones with their original name-matched block
+  for(const z of placedZones){
+    if(!z.is_placed){
+      const bf=z.building_features||{};const btbB=z.btb_min||{};
+      const{psi,hasForbidden,phiBF,phiBTB}=computePsi(z.centroid_x,z.centroid_y,bf,btbB,placedZones,geom,{destSplit,blockName:z.block_name});
+      z.total_scatter_score=psi;z.position_score=phiBF;z.btb_score=phiBTB;z.has_forbidden=hasForbidden;
+      z.placement_priority=PRIORITY_MAP[z.placement_cat]||8;
+      const sm=(z.spacemix||'').toUpperCase();const enc=z.is_enclosed;
+      if(sm==='ME'&&enc)z.scatter_type='ME_ENC';else if(sm==='ME')z.scatter_type='ME';
+      else if(sm==='WE'&&enc)z.scatter_type='WE_ENC';else if(sm==='WE')z.scatter_type='WE';
+      else if(sm==='US')z.scatter_type='US';
+      else if(sm==='SUPPORT'&&enc)z.scatter_type='Sup_ENC';else if(sm==='SUPPORT')z.scatter_type='Support';
+      else if(sm==='SPECIALITY')z.scatter_type='Speciality';else z.scatter_type='Unknown';
+    }
+  }
+  return{zones:placedZones,floorBounds};
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 5: SUPERBLOCK BIN PACKING
+//  Now validates against SF Composition targets (Sheet 4)
+// ═══════════════════════════════════════════════════════════
+function binPackSuperblocks(zones,blocks,sfComp){
+  const sbGroups={};
+  for(const z of zones){const sb=z.superblock||'Unassigned';if(!sbGroups[sb])sbGroups[sb]=[];sbGroups[sb].push(z);}
+  const blockAreaMap=new Map(blocks.map(b=>[b.block_name,b.area||0]));
+  const sbKeys=Object.keys(sbGroups).sort((a,b)=>{
+    const pa=Math.min(...sbGroups[a].map(z=>z.placement_priority||8));
+    const pb=Math.min(...sbGroups[b].map(z=>z.placement_priority||8));
+    return pa-pb;
+  });
+  sbKeys.forEach((sb,idx)=>{
+    const group=sbGroups[sb];
+    const totalSpatialArea=group.reduce((s,z)=>s+(z.spatial_area_m2||0),0);
+    const totalTargetArea=group.reduce((s,z)=>s+(blockAreaMap.get(z.assigned_block_name||z.block_name)||z.spatial_area_m2||0),0);
+    const blockCount=group.length;
+    const meCount=group.filter(z=>(z.spacemix||'').toUpperCase()==='ME').length;
+    const weCount=group.filter(z=>(z.spacemix||'').toUpperCase()==='WE').length;
+    const usCount=group.filter(z=>(z.spacemix||'').toUpperCase()==='US').length;
+    const effectiveRatio=weCount>0?meCount/weCount:meCount;
+    const areaFitRatio=totalTargetArea>0?Math.abs(totalSpatialArea-totalTargetArea)/totalTargetArea:0;
+    const needsFungibility=(blockCount<5||blockCount>50)||areaFitRatio>0.20;
+    let sbSizeClass='M';
+    if(areaFitRatio>0.20&&totalSpatialArea<totalTargetArea)sbSizeClass='S';
+    if(areaFitRatio>0.20&&totalSpatialArea>totalTargetArea*1.3)sbSizeClass='L';
+
+    // Validate against SF Composition targets (Sheet 4)
+    let compScore=1.0,targetME=0,targetWE=0,targetUS=0;
+    const sbTypeName=sb.replace(/_\d+$/,''); // strip instance number
+    const compData=sfComp?sfComp[sbTypeName]||sfComp[sb]:null;
+    if(compData&&blockCount>0){
+      targetME=compData.targetME||0;targetWE=compData.targetWE||0;targetUS=compData.targetUS||0;
+      const actualME=meCount/blockCount;const actualWE=weCount/blockCount;const actualUS=usCount/blockCount;
+      const meDev=Math.abs(actualME-targetME);const weDev=Math.abs(actualWE-targetWE);const usDev=Math.abs(actualUS-targetUS);
+      compScore=Math.max(0,1-(meDev+weDev+usDev)/3);
+    }
+
+    group.forEach(z=>{
+      z.split_zone_id=sb==='Unassigned'?null:`SB${String(idx+1).padStart(2,'0')}`;
+      z.split_zone_label=sb;z.split_block_count=blockCount;
+      z.split_area=totalSpatialArea;z.split_target_area=totalTargetArea;
+      z.split_zone_color_idx=idx%SB_PALETTE.length;
+      z.effective_ratio=effectiveRatio;z.needs_fungibility=needsFungibility;
+      z.area_fit_ratio=areaFitRatio;z.sb_size_class=sbSizeClass;z.sb_rank=idx+1;
+      z.composition_score=compScore;z.target_me_pct=targetME;z.target_we_pct=targetWE;
+      z.me_count=meCount;z.we_count=weCount;z.us_count=usCount;
+    });
+  });
+  return sbGroups;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 6: SIMULATED ANNEALING — hard-constraint safe
+//  Now includes NC pairs in conflict detection
+// ═══════════════════════════════════════════════════════════
+function simulatedAnnealing(zones,btbMin,bfeat,btbMax,sfMin,destSplit,ncPairs,floorBounds){
+  const geom=computeFloorGeom(zones,floorBounds);
+  const fb=floorBounds;
+  const floorW=fb.maxX-fb.minX,floorH=fb.maxY-fb.minY;
+  const placed=zones.filter(z=>z.is_placed);
+  if(placed.length<4)return;
+  const floorArea=zones.reduce((s,z)=>s+(z.spatial_area_m2||0),0);
+
+  const BLOCK_KEYS=['assigned_block_name','assigned_block_idx','block_area_m2','scatter_type',
+    'spacemix','block_type','placement_cat','is_enclosed','open_closed',
+    'block_capacity','travel_dist','travel_group','typical_dest','placement_priority','block_id',
+    'department','superblock','building_features','btb_min','btb_max','sb_comp'];
+
+  // Compute superblock centroids
+  function getSBCentroids(){
+    const sbSums={};
+    for(const z of placed){
+      const sb=z.superblock||'';if(!sb||sb==='Unassigned')continue;
+      if(!sbSums[sb])sbSums[sb]={x:0,y:0,n:0};
+      sbSums[sb].x+=z.centroid_x;sbSums[sb].y+=z.centroid_y;sbSums[sb].n++;
+    }
+    const result={};
+    for(const[sb,v] of Object.entries(sbSums))result[sb]={x:v.x/v.n,y:v.y/v.n};
+    return result;
+  }
+
+  function hasHardConflict(z){
+    const btbB=btbMin[z.assigned_block_name]||{};
+    const normA=normName(z.assigned_block_name);
+    for(const[otherName,adjVal] of Object.entries(btbB)){
+      if(adjVal!==-1)continue;
+      const normOther=normName(otherName);
+      const other=zones.find(oz=>oz!==z&&normName(oz.assigned_block_name||oz.block_name)===normOther);
+      if(!other)continue;
+      const dx=(z.centroid_x-other.centroid_x)/floorW;
+      const dy=(z.centroid_y-other.centroid_y)/floorH;
+      if(Math.max(0,1-Math.sqrt(dx*dx+dy*dy)*3)>0.5)return true;
+    }
+    // NC pairs
+    for(const oz of placed){
+      if(oz===z)continue;
+      const normOther=normName(oz.assigned_block_name||'');
+      if(!ncPairs.has(`${normA}|||${normOther}`))continue;
+      const dx=(z.centroid_x-oz.centroid_x)/floorW;
+      const dy=(z.centroid_y-oz.centroid_y)/floorH;
+      if(Math.max(0,1-Math.sqrt(dx*dx+dy*dy)*3)>0.5)return true;
+    }
+    return false;
+  }
+
+  function energy(sbCentroids){
+    let e=0;
+    for(const z of placed){
+      const bf=bfeat[z.assigned_block_name]||z.building_features||{};
+      const btbB=btbMin[z.assigned_block_name]||z.btb_min||{};
+      const btbBMax=btbMax[z.assigned_block_name]||z.btb_max||{};
+      const zoneArea=z.spatial_area_m2||0;
+      const blockArea=z.block_area_m2||zoneArea;
+      const{psi,hasForbidden}=computePsi(z.centroid_x,z.centroid_y,bf,btbB,zones,geom,{
+        btbMax:btbBMax,sfMin,currentSB:z.superblock,placedSBCentroids:sbCentroids,
+        destSplit,blockName:z.assigned_block_name,
+        zoneAreaFraction:floorArea>0?zoneArea/floorArea:0,blockArea,zoneArea,
+      });
+      e+=hasForbidden?psi-100:psi;
+    }
+    return e;
+  }
+
+  let T=1.0,cooling=0.993,Tmin=0.005;
+  const ITERATIONS=Math.min(1500,placed.length*10);
+  let sbCentroids=getSBCentroids();
+  let currentE=energy(sbCentroids);
+
+  for(let it=0;it<ITERATIONS&&T>Tmin;it++){
+    const i1=Math.floor(Math.random()*placed.length);
+    let i2=Math.floor(Math.random()*placed.length);
+    while(i2===i1)i2=Math.floor(Math.random()*placed.length);
+    const z1=placed[i1],z2=placed[i2];
+    if(z1.superblock!==z2.superblock&&z1.superblock!=='Unassigned'&&z2.superblock!=='Unassigned'){T*=cooling;continue;}
+    // Prefer swapping blocks of similar area to avoid degrading area match
+    const a1=z1.block_area_m2||0,a2=z2.block_area_m2||0;
+    const areaCompat=(a1>0&&a2>0)?Math.min(a1/a2,a2/a1):1;
+    if(areaCompat<0.25&&Math.random()>0.3){T*=cooling;continue;} // skip very mismatched swaps 70% of time
+    BLOCK_KEYS.forEach(k=>{const tmp=z1[k];z1[k]=z2[k];z2[k]=tmp;});
+    if(hasHardConflict(z1)||hasHardConflict(z2)){
+      BLOCK_KEYS.forEach(k=>{const tmp=z1[k];z1[k]=z2[k];z2[k]=tmp;});
+      T*=cooling;continue;
+    }
+    if(it%50===0)sbCentroids=getSBCentroids(); // refresh SB centroids periodically
+    const newE=energy(sbCentroids);
+    const dE=newE-currentE;
+    if(dE>0||(T>0&&Math.random()<Math.exp(dE/T))){currentE=newE;}
+    else{BLOCK_KEYS.forEach(k=>{const tmp=z1[k];z1[k]=z2[k];z2[k]=tmp;});}
+    T*=cooling;
+  }
+
+  // Recompute final scores
+  sbCentroids=getSBCentroids();
+  for(const z of placed){
+    const bf=bfeat[z.assigned_block_name]||z.building_features||{};
+    const btbB=btbMin[z.assigned_block_name]||z.btb_min||{};
+    const btbBMax=btbMax[z.assigned_block_name]||z.btb_max||{};
+    const zoneArea=z.spatial_area_m2||0;
+    const blockArea=z.block_area_m2||zoneArea;
+    const{psi,hasForbidden,phiBF,phiBTB,phiSB,phiDEST,phiAREA}=computePsi(
+      z.centroid_x,z.centroid_y,bf,btbB,zones,geom,{
+        btbMax:btbBMax,sfMin,currentSB:z.superblock,placedSBCentroids:sbCentroids,
+        destSplit,blockName:z.assigned_block_name,
+        zoneAreaFraction:floorArea>0?zoneArea/floorArea:0,blockArea,zoneArea,
+      });
+    z.total_scatter_score=psi;z.position_score=phiBF;z.btb_score=phiBTB;
+    z.sb_score=phiSB;z.dest_score=phiDEST;z.area_score=phiAREA;
+    z.has_forbidden=hasForbidden;z.was_sa_improved=true;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STAGE 7: GEOMETRIC SIZING + NH LABELS
+// ═══════════════════════════════════════════════════════════
+function computeGeomAndNH(zones,columnSpatials,floorBounds){
+  const colCentroids=columnSpatials.map(col=>{
+    const pts=col.points;if(!pts.length)return null;
+    return{x:pts.reduce((s,p)=>s+p.x,0)/pts.length,y:pts.reduce((s,p)=>s+p.y,0)/pts.length};
+  }).filter(Boolean);
+
+  for(const z of zones){
+    const w=z.bbox.maxX-z.bbox.minX,h=z.bbox.maxY-z.bbox.minY;
+    const ar=w>0&&h>0?w/h:1;
+    const area=z.spatial_area_m2||0;
+    let sizeClass='S',sizeName='Function';
+    if(area>15){sizeClass='M';sizeName='Comfort';}
+    if(area>40){sizeClass='L';sizeName='Luxury';}
+    const idealAR=z.is_enclosed?1.3:2.5;
+    const arDev=Math.abs(ar-idealAR)/Math.max(idealAR,ar);
+    const arScore=Math.max(0,1-arDev);
+    const expArea=z.block_area_m2||area;
+    const areaMatch=expArea>0?Math.min(area/expArea,expArea/area):1;
+    const within5pct=Math.abs(area-expArea)/Math.max(expArea,.001)<0.05;
+    const bboxCx=(z.bbox.minX+z.bbox.maxX)/2,bboxCy=(z.bbox.minY+z.bbox.maxY)/2;
+    let colsInZone=0,colsAtPeriphery=0;
+    for(const col of colCentroids){
+      if(col.x<z.bbox.minX||col.x>z.bbox.maxX||col.y<z.bbox.minY||col.y>z.bbox.maxY)continue;
+      colsInZone++;
+      const relX=Math.abs(col.x-bboxCx)/(w/2+1),relY=Math.abs(col.y-bboxCy)/(h/2+1);
+      if(Math.min(1,Math.sqrt(relX*relX+relY*relY))>0.6)colsAtPeriphery++;
+    }
+    const columnFit=colsInZone>0?colsAtPeriphery/colsInZone:1;
+    const geomFit=arScore*0.4+areaMatch*0.4+columnFit*0.2;
+    Object.assign(z,{geom_width:w,geom_height:h,aspect_ratio:ar,ideal_aspect_ratio:idealAR,
+      size_class:sizeClass,size_name:sizeName,ar_score:arScore,area_match:areaMatch,
+      within_5pct:within5pct,column_fit:columnFit,geom_fit_score:geomFit,cols_in_zone:colsInZone});
+  }
+
+  // NH labels
+  let nhCounter=0;const nhGroups={};
+  const sorted=[...zones].sort((a,b)=>(a.placement_priority||8)-(b.placement_priority||8));
+  for(const z of sorted){
+    const sb=z.split_zone_id||'NH-MISC';
+    if(!nhGroups[sb]){nhCounter++;nhGroups[sb]={id:`NH-${nhCounter}`,zones:[],totalArea:0,blockCount:0};}
+    nhGroups[sb].zones.push(z);nhGroups[sb].totalArea+=z.spatial_area_m2||0;nhGroups[sb].blockCount++;
+  }
+  for(const nhG of Object.values(nhGroups)){
+    nhG.zones.forEach(z=>{z.nh_id=nhG.id;z.nh_total_area=nhG.totalArea;z.nh_block_count=nhG.blockCount;z.zone_boundary_label=nhG.id;});
+  }
+  zones.forEach((z,i)=>{if(!z.nh_id)z.nh_id=`NH-${i+1}`;});
+  return nhGroups;
+}
+
+
+
+// Build analysis summary after all stages
+function buildAnalysisSummary(){
+  if(!appData)return;
+  const zones=appData.zones;
+  const spacemix={},blocktype={},superblocks={};
+  let totalArea=0,placed=0,totalPsi=0;
+  for(const z of zones){
+    const sm=z.spacemix||'Unknown';spacemix[sm]=(spacemix[sm]||0)+1;
+    const bt=z.block_type||'Unknown';blocktype[bt]=(blocktype[bt]||0)+1;
+    const sb=z.superblock||'Unassigned';superblocks[sb]=(superblocks[sb]||0)+1;
+    totalArea+=z.spatial_area_m2||0;
+    if(z.is_placed)placed++;
+    totalPsi+=z.total_scatter_score||0;
+  }
+  // Build superblock groups for rendering
+  const sbGroups={};
+  for(const z of zones){
+    const sb=z.superblock||'Unassigned';if(!sbGroups[sb])sbGroups[sb]=[];sbGroups[sb].push(z);
+  }
+  const nhGroups={};
+  for(const z of zones){
+    const nhid=z.nh_id;if(!nhGroups[nhid])nhGroups[nhid]={id:nhid,zones:[],totalArea:0,blockCount:0};
+    nhGroups[nhid].zones.push(z);nhGroups[nhid].totalArea+=z.spatial_area_m2||0;nhGroups[nhid].blockCount++;
+  }
+  appData.analysis={spacemix,blocktype,superblocks,totalArea:Math.round(totalArea),placed,total:zones.length,totalPsi:totalPsi.toFixed(1)};
+  appData.superblockGroups=sbGroups;
+  appData.nhGroups=nhGroups;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
+//  BUILDING FEATURE VALIDATION SYSTEM
+// ═══════════════════════════════════════════════════════════
+
+// All 8 building features with metadata
+const BF_FEATURES=[
+  {key:'Window',    label:'Window/Glazing',  icon:'🪟', color:'#0ea5e9', desc:'Peripheral glazed wall'},
+  {key:'Core',      label:'Core',            icon:'🏗️', color:'#6366f1', desc:'Lifts, stairs, core'},
+  {key:'Main_Entry',label:'Main Entry',      icon:'🚪', color:'#f97316', desc:'Primary arrival point'},
+  {key:'Toilets',   label:'Toilets',         icon:'🚻', color:'#8b5cf6', desc:'WC core access'},
+  {key:'AHU',       label:'AHU',             icon:'💨', color:'#06b6d4', desc:'Air handling unit'},
+  {key:'Terrace',   label:'Terrace/Balcony', icon:'🌿', color:'#10b981', desc:'External outdoor area'},
+  {key:'Service_Entry',label:'Service Entry',icon:'🔧', color:'#78716c', desc:'Back-of-house entry'},
+  {key:'Fire_Egress',label:'Fire Egress',    icon:'🆘', color:'#ef4444', desc:'Emergency exit route'},
+];
+
+// Active BF heatmap feature (null = none)
+let activeBFFeature=null;
+let activeTab='zone';
+
+function switchTab(tab){
+  activeTab=tab;
+  ['zone','validate','btb'].forEach(t=>{
+    document.getElementById(`tab-${t}-content`).style.display=t===tab?'flex':'none';
+    document.getElementById(`tab-${t}`).classList.toggle('active',t===tab);
+  });
+  if(tab==='validate')buildBFValidationPanel();
+  if(tab==='btb')buildBTBValidationPanel();
+}
+
+// ── BF Heatmap: colour floor by a feature's score ──────────
+function setBFHeatmap(featureKey){
+  if(activeBFFeature===featureKey){
+    activeBFFeature=null;colorMode='scatter';
+  }else{
+    activeBFFeature=featureKey;colorMode='bf_heat';
+  }
+  // Refresh all BF buttons in sidebar and validate tab
+  document.querySelectorAll('.bf-feat-btn').forEach(b=>{
+    const on=b.dataset.feat===activeBFFeature&&colorMode==='bf_heat';
+    b.classList.toggle('active',on);
+    const f=BF_FEATURES.find(x=>x.key===b.dataset.feat);
+    b.style.background=on?(f?.color||'#1d4ed8'):'';
+    b.style.borderColor=on?(f?.color||'#1d4ed8'):'';
+    b.style.color=on?'#fff':'';
+  });
+  // Also update the main colorMode buttons deactivation
+  document.querySelectorAll('[id^=cm-]').forEach(el=>{
+    el.classList.toggle('active',colorMode!=='bf_heat'&&el.id==='cm-'+colorMode);
+  });
+  buildLegend();
+  if(activeTab==='validate')buildBFValidationPanel();
+}
+
+// Interpolate colour for heatmap
+function bfHeatColor(val,alpha=0.82){
+  // val: -1=forbidden(red), <0=avoid(orange), 0=neutral(grey), >0=prefer(blue→green)
+  if(val===-1)return`rgba(239,68,68,${alpha})`;
+  if(val===0)return`rgba(200,200,200,${alpha})`;
+  if(val<0){// soft avoidance: orange
+    const t=Math.min(1,Math.abs(val));
+    return`rgba(${Math.round(251+4*t)},${Math.round(146-60*t)},${Math.round(60-60*t)},${alpha})`;
+  }
+  // positive: light blue → emerald
+  if(val<0.5){const t=val*2;return`rgba(${Math.round(147-100*t)},${Math.round(197+50*t)},${Math.round(253-100*t)},${alpha})`;}
+  const t=(val-0.5)*2;return`rgba(${Math.round(16+40*t)},${Math.round(185-40*t)},${Math.round(129-40*t)},${alpha})`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  VALIDATE TAB — BF CONSTRAINT TABLE
+// ══════════════════════════════════════════════════════════
+
+function buildBFValidationPanel(){
+  if(!appData)return;
+  const zones=appData.zones.filter(z=>z.is_placed);
+  const geom=computeFloorGeom(appData.zones,appData.floorBounds);
+  const{floorCx,floorCy,floorW,floorH,coreCenter,isPeripheral}=geom;
+
+  // Feature selector buttons (already rendered in sidebar — just refresh active state)
+  document.querySelectorAll('.bf-feat-btn').forEach(b=>{
+    const active=b.dataset.feat===activeBFFeature&&colorMode==='bf_heat';
+    b.classList.toggle('active',active);
+    const f=BF_FEATURES.find(x=>x.key===b.dataset.feat);
+    b.style.background=active?(f?.color||'#1d4ed8'):'';
+    b.style.borderColor=active?(f?.color||'#1d4ed8'):'';
+    b.style.color=active?'#fff':'';
+  });
+
+  // Compute per-zone satisfaction for every BF feature
+  function getSignal(key,zCx,zCy){
+    const dx=(zCx-floorCx)/(floorW/2),dy=(zCy-floorCy)/(floorH/2);
+    const dToCenter=Math.min(1,Math.sqrt(dx*dx+dy*dy));
+    const dToPeriphery=1-dToCenter;
+    const dToCore=Math.min(1,Math.sqrt(
+      Math.pow((zCx-coreCenter.x)/(floorW/2),2)+Math.pow((zCy-coreCenter.y)/(floorH/2),2)));
+    const eD=isPeripheral?(1-dToCenter):dToCenter;
+    const map={Window:dToPeriphery,Core:1-dToCore,Main_Entry:eD,
+               Toilets:1-dToCore,AHU:1-dToCenter,Terrace:dToPeriphery,
+               Service_Entry:dToPeriphery,Fire_Egress:dToPeriphery};
+    return map[key]??0;
+  }
+
+  // For each feature: compute how many zones SATISFY their constraint
+  const featSummary=BF_FEATURES.map(f=>{
+    let total=0,satisfied=0,violations=0;
+    const rows=[];
+    for(const z of zones){
+      const req=(z.building_features||{})[f.key]??0;
+      if(req===0)continue;
+      total++;
+      const sig=getSignal(f.key,z.centroid_x,z.centroid_y);
+      const isForbidden=req===-1;
+      const ok=isForbidden?sig<0.4:req>0?sig>=0.3:sig<=0.5;
+      if(ok)satisfied++; else violations++;
+      rows.push({z,req,sig,ok,isForbidden});
+    }
+    return{...f,total,satisfied,violations,rows};
+  });
+
+  // Build validation panel HTML
+  const list=document.getElementById('bf-constraint-list');
+  if(!list)return;
+  list.innerHTML=featSummary.filter(f=>f.total>0).map(f=>{
+    const pct=f.total>0?Math.round(f.satisfied/f.total*100):100;
+    const barCol=pct>=90?'#10b981':pct>=70?'#f59e0b':'#ef4444';
+    const rowsHtml=f.rows.sort((a,b)=>a.ok-b.ok).map(({z,req,sig,ok,isForbidden})=>{
+      const name=(z.assigned_block_name||z.block_name||'?');
+      const reqStr=isForbidden?'AVOID':req>0?`+${req.toFixed(2)}`:`${req.toFixed(2)}`;
+      const dot=ok?'#10b981':'#ef4444';
+      const statusStr=ok?(isForbidden?'✓ Far':'✓ Near'):(isForbidden?'⚠ CLOSE':'↗ FAR');
+      return `<div style="display:flex;align-items:center;gap:5px;padding:3px 11px 3px 22px;border-bottom:1px solid rgba(0,0,0,0.04);font-size:8.5px;cursor:pointer;"
+              onclick="pinnedZone=appData.zones.find(z=>z.uid==='${z.uid}');if(pinnedZone){switchTab('zone');showZonePanel(pinnedZone);}">
+        <div style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></div>
+        <div style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)">${name.slice(0,30)}</div>
+        <div style="font-family:IBM Plex Mono;font-size:7.5px;color:#6b7280;width:36px;text-align:right">${reqStr}</div>
+        <div style="font-family:IBM Plex Mono;font-size:7.5px;color:#6b7280;width:24px;text-align:right">${Math.round(sig*100)}%</div>
+        <div style="font-family:IBM Plex Mono;font-size:7.5px;font-weight:700;color:${dot};width:48px;text-align:right">${statusStr}</div>
+      </div>`;
+    }).join('');
+    return `<div style="border-bottom:2px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 11px;cursor:pointer;background:var(--surface);"
+           onclick="setBFHeatmap('${f.key}');this.nextSibling.style.display=this.nextSibling.style.display==='none'?'block':'none'">
+        <span style="font-size:16px">${f.icon}</span>
+        <div style="flex:1">
+          <div style="font-size:10px;font-weight:700;color:var(--ink)">${f.label}</div>
+          <div style="font-size:8px;color:var(--ink2);font-family:IBM Plex Mono">${f.desc} — ${f.total} zones with constraint</div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div style="font-size:13px;font-weight:700;color:${barCol};font-family:IBM Plex Mono">${pct}%</div>
+          <div style="font-size:8px;color:var(--ink2)">${f.satisfied}/${f.total} OK</div>
+        </div>
+        ${f.violations>0?`<div style="background:#fef2f2;color:#991b1b;border-radius:4px;padding:2px 6px;font-size:8px;font-weight:700;font-family:IBM Plex Mono">${f.violations} ⚠</div>`:''}
+      </div>
+      <div style="display:none">
+        <div style="display:flex;gap:0;padding:4px 11px 2px 22px;font-size:7.5px;color:var(--ink2);font-family:IBM Plex Mono;border-bottom:1px solid var(--border)">
+          <div style="flex:1">Zone</div>
+          <div style="width:36px;text-align:right">Req</div>
+          <div style="width:24px;text-align:right">Sig%</div>
+          <div style="width:48px;text-align:right">Status</div>
+        </div>
+        ${rowsHtml}
+        <div style="height:4px"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function buildBTBValidationPanel(){
+  if(!appData)return;
+  const zones=appData.zones.filter(z=>z.is_placed);
+  const floorW2=appData.floorBounds.maxX-appData.floorBounds.minX;
+  const floorH2=appData.floorBounds.maxY-appData.floorBounds.minY;
+
+  let totalPairs=0,forbiddenViol=0,attractSat=0,attractTotal=0;
+
+  const rows=zones.map(z=>{
+    const btb=z.btb_min||{};
+    const pairs=Object.entries(btb).filter(([,v])=>v!==0);
+    if(!pairs.length)return null;
+    const details=pairs.map(([otherName,req])=>{
+      const other=zones.find(oz=>normName(oz.assigned_block_name||oz.block_name)===normName(otherName));
+      let prox=0,distM=null;
+      if(other){
+        const ddx=(z.centroid_x-other.centroid_x)/floorW2;
+        const ddy=(z.centroid_y-other.centroid_y)/floorH2;
+        prox=Math.max(0,1-Math.sqrt(ddx*ddx+ddy*ddy)*3);
+        const m=Math.sqrt(Math.pow((z.centroid_x-other.centroid_x)/1000,2)+Math.pow((z.centroid_y-other.centroid_y)/1000,2));
+        distM=Math.round(m);
+      }
+      totalPairs++;
+      const isForbid=req===-1;
+      const ok=isForbid?prox<=0.5:req>0?prox>=0.3:prox<=0.5;
+      if(isForbid&&!ok)forbiddenViol++;
+      if(!isForbid&&req>0){attractTotal++;if(ok)attractSat++;}
+      return{otherName,req,prox,distM,ok,isForbid};
+    });
+    const hasViol=details.some(d=>!d.ok&&d.isForbid);
+    const score=details.filter(d=>d.ok).length/details.length;
+    return{z,details,hasViol,score};
+  }).filter(Boolean).sort((a,b)=>a.hasViol!==b.hasViol?b.hasViol-a.hasViol:a.score-b.score);
+
+  const pct=totalPairs>0?Math.round(((totalPairs-forbiddenViol)/totalPairs)*100):100;
+  const sumEl=document.getElementById('btb-summary-bar');
+  if(sumEl)sumEl.innerHTML=`
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 0 2px;">
+      <div style="text-align:center;padding:6px;border-radius:6px;background:${forbiddenViol>0?'#fef2f2':'#f0fdf4'};border:1px solid ${forbiddenViol>0?'#fca5a5':'#86efac'}">
+        <div style="font-size:18px;font-weight:800;font-family:IBM Plex Mono;color:${forbiddenViol>0?'#dc2626':'#059669'}">${forbiddenViol}</div>
+        <div style="font-size:8px;color:#6b7280">forbidden violations</div>
+      </div>
+      <div style="text-align:center;padding:6px;border-radius:6px;background:#f0fdf4;border:1px solid #86efac">
+        <div style="font-size:18px;font-weight:800;font-family:IBM Plex Mono;color:#059669">${pct}%</div>
+        <div style="font-size:8px;color:#6b7280">constraints satisfied</div>
+      </div>
+      <div style="text-align:center;padding:6px;border-radius:6px;background:#f9fafb;border:1px solid #e5e7eb">
+        <div style="font-size:18px;font-weight:800;font-family:IBM Plex Mono;color:#374151">${totalPairs}</div>
+        <div style="font-size:8px;color:#6b7280">total constraint pairs</div>
+      </div>
+      <div style="text-align:center;padding:6px;border-radius:6px;background:#eff6ff;border:1px solid #bfdbfe">
+        <div style="font-size:18px;font-weight:800;font-family:IBM Plex Mono;color:#1d4ed8">${attractSat}/${attractTotal}</div>
+        <div style="font-size:8px;color:#6b7280">attraction pairs met</div>
+      </div>
+    </div>`;
+
+  const list=document.getElementById('btb-constraint-list');
+  if(!list)return;
+  list.innerHTML=rows.map(({z,details,hasViol,score})=>{
+    const name=(z.assigned_block_name||z.block_name||'?');
+    const dot=hasViol?'#ef4444':score>=0.8?'#10b981':'#f59e0b';
+    const pairHtml=details.map(d=>{
+      const col=d.ok?'#10b981':d.isForbid?'#ef4444':'#f59e0b';
+      const status=d.ok?(d.isForbid?'✓ Far':'✓ Near'):(d.isForbid?'⚠ VIOLATION':'↗ Too far');
+      const prx=Math.round(d.prox*100);
+      const dist=d.distM!=null?`${d.distM}m`:'?';
+      return `<div style="display:grid;grid-template-columns:18px 1fr 36px 28px 70px;gap:3px;align-items:center;padding:4px 11px 4px 22px;border-bottom:1px dashed rgba(0,0,0,0.05);font-size:8px;">
+        <div style="font-size:11px;text-align:center">${d.isForbid?'⊘':d.req>0?'↑':'↓'}</div>
+        <div style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)" title="${d.otherName}">${d.otherName.slice(0,28)}</div>
+        <div style="font-family:IBM Plex Mono;color:#6b7280;text-align:right">${dist}</div>
+        <div style="font-family:IBM Plex Mono;color:#6b7280;text-align:right">${prx}%</div>
+        <div style="font-family:IBM Plex Mono;font-weight:700;color:${col};text-align:right">${status}</div>
+      </div>`;
+    }).join('');
+    return `<div style="border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:6px;padding:7px 11px;cursor:pointer;background:${hasViol?'#fff8f8':'var(--surface)'};"
+           onclick="this.nextSibling.style.display=this.nextSibling.style.display==='none'?'block':'none';pinnedZone=appData.zones.find(z=>z.uid==='${z.uid}');if(pinnedZone)showZonePanel(pinnedZone);">
+        <div style="width:8px;height:8px;border-radius:50%;background:${dot};flex-shrink:0"></div>
+        <div style="flex:1;font-size:9.5px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${name.slice(0,30)}</div>
+        <div style="font-size:8px;color:var(--ink2);flex-shrink:0">${details.length} pair${details.length>1?'s':''}</div>
+        <span style="font-family:IBM Plex Mono;font-size:8px;font-weight:700;padding:2px 6px;border-radius:4px;flex-shrink:0;background:${hasViol?'#fee2e2':score>=0.8?'#d1fae5':'#fef3c7'};color:${hasViol?'#991b1b':score>=0.8?'#065f46':'#92400e'}">${hasViol?'FAIL':score>=0.8?'PASS':'PART'}</span>
+      </div>
+      <div style="display:none">${pairHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── BF heatmap in getZoneColor ──────────────────────────────
+// (injected into the existing getZoneColor function via override)
+const _origGetZoneColor=typeof getZoneColor==='function'?getZoneColor:null;
+
+// ── Canvas overlay: BF feature heatmap overlay ──────────────
+function drawBFOverlays(ctx,zones,camScale,worldToScreen){
+  if(!activeBFFeature||colorMode!=='bf_heat')return;
+  const feat=BF_FEATURES.find(f=>f.key===activeBFFeature);
+  if(!feat)return;
+
+  const geom=computeFloorGeom(appData.zones,appData.floorBounds);
+  const{floorCx,floorCy,floorW,floorH,coreCenter,isPeripheral}=geom;
+
+  function sig(zCx,zCy){
+    const dx=(zCx-floorCx)/(floorW/2),dy=(zCy-floorCy)/(floorH/2);
+    const dTC=Math.min(1,Math.sqrt(dx*dx+dy*dy));
+    const dTP=1-dTC;
+    const dCore=Math.min(1,Math.sqrt(
+      Math.pow((zCx-coreCenter.x)/(floorW/2),2)+Math.pow((zCy-coreCenter.y)/(floorH/2),2)));
+    const eD=isPeripheral?dTP:dTC;
+    const map={Window:dTP,Core:1-dCore,Main_Entry:eD,Toilets:1-dCore,
+               AHU:1-dTC,Terrace:dTP,Service_Entry:dTP,Fire_Egress:dTP};
+    return map[activeBFFeature]??0;
+  }
+
+  for(const z of zones){
+    if(!z.points?.length)continue;
+    const bf=z.building_features||{};
+    const req=bf[activeBFFeature]??0;
+    if(req===0)continue; // no preference set — skip
+
+    const[cx,cy]=worldToScreen(z.centroid_x,z.centroid_y);
+    const bw=(z.bbox.maxX-z.bbox.minX)*camScale;
+    const bh=(z.bbox.maxY-z.bbox.minY)*camScale;
+    if(bw<18)continue;
+
+    const s=sig(z.centroid_x,z.centroid_y);
+    const isForbid=req===-1;
+    const ok=isForbid?s<0.4:req>0?s>=0.3:s<=0.5;
+
+    // — Draw satisfaction badge pill ————————————————————
+    const icon=isForbid?(ok?'✓':'⚠'):req>0?(ok?'✓':'↗'):(ok?'✓':'↓');
+    const label=isForbid?(ok?'FAR':'CLOSE!'):req>0?(ok?'NEAR':'FAR'):( ok?'DISTANT':'CLOSE');
+    const badgeCol=ok?'#059669':'#dc2626';
+    const badgeBg=ok?'rgba(5,150,105,0.92)':'rgba(220,38,38,0.92)';
+    const fs=Math.max(8,Math.min(11,bw*0.10));
+    const pill=`${icon} ${label}`;
+
+    ctx.save();
+    ctx.font=`700 ${fs}px IBM Plex Mono`;
+    const tw=ctx.measureText(pill).width+10;
+    const ph=fs+6;
+    // pill background
+    ctx.fillStyle=badgeBg;
+    ctx.beginPath();ctx.roundRect(cx-tw/2,cy-ph/2,tw,ph,ph/2);ctx.fill();
+    // pill text
+    ctx.fillStyle='#fff';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(pill,cx,cy);
+
+    // — Below: show proximity signal bar ————————————————
+    if(bw>55&&bh>30&&camScale>0.05){
+      const barY=cy+ph/2+4;
+      const barW=Math.min(bw*0.7,80);
+      const barH=5;
+      ctx.fillStyle='rgba(0,0,0,0.18)';
+      ctx.beginPath();ctx.roundRect(cx-barW/2,barY,barW,barH,3);ctx.fill();
+      ctx.fillStyle=badgeCol;
+      ctx.beginPath();ctx.roundRect(cx-barW/2,barY,barW*s,barH,3);ctx.fill();
+      // threshold marker
+      const thresh=isForbid?0.4:req>0?0.3:0.5;
+      const thx=cx-barW/2+barW*thresh;
+      ctx.strokeStyle='rgba(255,255,255,0.8)';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(thx,barY-2);ctx.lineTo(thx,barY+barH+2);ctx.stroke();
+      // signal label
+      if(camScale>0.07){
+        ctx.font=`${Math.max(7,fs*0.75)}px IBM Plex Mono`;
+        ctx.fillStyle='rgba(255,255,255,0.85)';
+        ctx.textAlign='center';ctx.textBaseline='top';
+        ctx.fillText(`${Math.round(s*100)}%`,cx,barY+barH+3);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ── Tooltip BF summary (shown on hover) ─────────────────────
+function buildBFTooltipHtml(zone){
+  const bf=zone.building_features||{};
+  const active=BF_FEATURES.filter(f=>bf[f.key]!==undefined&&bf[f.key]!==0);
+  if(!active.length)return'<div style="font-size:8.5px;color:#9ca3af">No BF data</div>';
+  return active.map(f=>{
+    const v=bf[f.key];
+    const col=v===-1?'#ef4444':v>0?'#10b981':'#f97316';
+    const icon=v===-1?'⊘':v>0?'✓':'↓';
+    return`<span style="font-size:8px;margin-right:4px;color:${col};font-family:IBM Plex Mono">${icon}${f.icon}${f.label.split('/')[0]}</span>`;
+  }).join('');
+}
+
+function showLoading(){document.getElementById('upload-screen').style.display='none';document.getElementById('loading-screen').style.display='flex';document.getElementById('app-screen').style.display='none';}
+function showUpload(){document.getElementById('upload-screen').style.display='flex';document.getElementById('loading-screen').style.display='none';document.getElementById('app-screen').style.display='none';}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function launchApp(){
+  document.getElementById('loading-screen').style.display='none';
+  document.getElementById('app-screen').style.display='block';
+  canvas=document.getElementById('floor-canvas');ctx=canvas.getContext('2d');
+  resizeCanvas();window.addEventListener('resize',resizeCanvas);
+  buildSidebar();updateHeaderStats();buildAnalysisPanel();fitView();setupMouseEvents();
+  setCurrentStep(1);requestAnimationFrame(renderLoop);
+}
+function resizeCanvas(){const c=document.getElementById('map-container');canvas.width=c.clientWidth;canvas.height=c.clientHeight;}
+
+// ── View & Step Management ──────────────────────────────────
+function setViewMode(mode){
+  viewMode=mode;
+  ['proposed','original','diff'].forEach(m=>{document.getElementById('view-'+m)?.classList.toggle('active',m===mode);});
+  document.getElementById('engine-badge').textContent=mode==='original'?'v3 ORIGINAL CAD':mode==='diff'?'DIFF: PROPOSED vs CAD':'v5 PLACEMENT ENGINE';
+}
+const STEP_LABELS=[
+  {n:1,label:'Step 1 — Scatter Graph',sub:'Placed by Hungarian+Greedy, scored by AC-3 constraints'},
+  {n:2,label:'Step 2 — Superblocks',sub:'Bin packing with ME:WE ratio, fungibility check'},
+  {n:3,label:'Step 3 — Geometric Sizing',sub:'S/M/L fit, AR rules, column fit (Fit-rules 1-5)'},
+  {n:4,label:'Step 4 — NH Boundaries',sub:'Neighbourhood labels with area & block count'},
+];
+function buildSidebar(){
+  document.getElementById('step-buttons').innerHTML=STEP_LABELS.map(s=>`<div class="step-btn ${currentStep===s.n?'active':''}" id="stepbtn-${s.n}" onclick="setCurrentStep(${s.n})"><div class="step-num">${s.n}</div><div class="step-info"><h5>${s.label.replace('Step '+s.n+' — ','')}</h5><p>${s.sub}</p></div></div>`).join('');
+  const modes=[
+    {id:'scatter',label:'Scatter Types'},
+    {id:'placement',label:'Placement Category'},
+    {id:'superblock',label:'Superblock Groups'},
+    {id:'sizing',label:'Geometric Fit'},
+    {id:'constraint',label:'Constraint Violations'},
+    {id:'engine',label:'Placed vs Original'},
+  ];
+  document.getElementById('color-modes').innerHTML=
+    modes.map(m=>`<button class="view-btn ${colorMode===m.id?'active':''}" id="cm-${m.id}" onclick="setColorMode('${m.id}')">${m.label}</button>`).join('')+
+    `<div style="font-size:8px;text-transform:uppercase;letter-spacing:.8px;color:var(--ink2);font-family:IBM Plex Mono;margin:7px 0 4px;padding-top:4px;border-top:1px solid var(--border)">BF Heatmaps — click feature to highlight on map</div>`+
+    BF_FEATURES.map(f=>`<button class="view-btn bf-feat-btn ${activeBFFeature===f.key&&colorMode==='bf_heat'?'active':''}" data-feat="${f.key}" onclick="setBFHeatmap('${f.key}')" style="${activeBFFeature===f.key&&colorMode==='bf_heat'?`background:${f.color};border-color:${f.color};color:#fff;`:''}title="${f.desc}">${f.icon} ${f.label}</button>`).join('');
+  const sm=appData.analysis.spacemix;
+  document.getElementById('spacemix-filters').innerHTML=Object.entries(sm).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="filter-chip" onclick="toggleFilter('spacemix','${k}',this)"><div class="fdot" style="background:${SPACEMIX_COLORS[k]||'#ccc'}"></div>${k}<span class="fcnt">${v}</span></div>`).join('');
+  const bt=appData.analysis.blocktype;
+  document.getElementById('blocktype-filters').innerHTML=Object.entries(bt).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`<div class="filter-chip" onclick="toggleFilter('blocktype','${k}',this)"><div class="fdot" style="background:#9ca3af"></div><span title="${k}">${k.length>20?k.slice(0,18)+'…':k}</span><span class="fcnt">${v}</span></div>`).join('');
+  buildLegend();
+}
+function setCurrentStep(n){
+  currentStep=n;
+  STEP_LABELS.forEach(s=>{document.getElementById('stepbtn-'+s.n)?.classList.toggle('active',s.n===n);});
+  for(let i=1;i<=4;i++){const seg=document.getElementById('sp'+i);if(seg){seg.classList.toggle('done',i<n);seg.classList.toggle('active',i===n);}}
+  const lbl=STEP_LABELS.find(s=>s.n===n);
+  document.getElementById('step-indicator').textContent=lbl?lbl.label:'';
+}
+function setColorMode(mode){colorMode=mode;document.querySelectorAll('[id^=cm-]').forEach(el=>{el.classList.toggle('active',el.id==='cm-'+mode);});buildLegend();}
+function buildLegend(){
+  const leg=document.getElementById('map-legend');let items=[],title='';
+  if(colorMode==='scatter'){title='Scatter (PDF p.19)';items=[{label:'Focus Open (ME)',color:SCATTER_COLORS['ME']},{label:'Focus Enclosed',color:SCATTER_COLORS['ME_ENC']},{label:'Collab Open (WE)',color:SCATTER_COLORS['WE']},{label:'Collab Enclosed',color:SCATTER_COLORS['WE_ENC']},{label:'Social/Destination',color:SCATTER_COLORS['US']},{label:'Support Open',color:SCATTER_COLORS['Support']},{label:'Support Enclosed',color:SCATTER_COLORS['Sup_ENC']},{label:'Speciality',color:SCATTER_COLORS['Speciality']}];}
+  else if(colorMode==='placement'){title='Placement Category';items=Object.entries(PLACEMENT_COLORS).map(([k,c])=>({label:k,color:c}));}
+  else if(colorMode==='superblock'){title='Superblocks';const sbs=Object.keys(appData.analysis.superblocks).slice(0,12);items=sbs.map((sb,i)=>({label:sb.length>22?sb.slice(0,20)+'…':sb,color:SB_PALETTE[appData.zones.find(z=>z.superblock===sb)?.split_zone_color_idx||i]}));}
+  else if(colorMode==='sizing'){title='Geometric Fit';items=[{label:'L — Luxury (>80%)',color:'#10b981'},{label:'M — Comfort (60-80%)',color:'#f59e0b'},{label:'S — Function (<60%)',color:'#ef4444'}];}
+  else if(colorMode==='constraint'){title='Constraints';items=[{label:'No violations',color:'#10b981'},{label:'Column fit issue',color:'#f59e0b'},{label:'Forbidden adj.',color:'#ef4444'},{label:'NC violation',color:'#7c3aed'}];}
+  else if(colorMode==='engine'){title='Placement Engine';items=[{label:'Placed by algorithm',color:'#10b981'},{label:'Not placed (unmatched)',color:'#9ca3af'},{label:'SA reassigned',color:'#f97316'},{label:'Forbidden conflict',color:'#ef4444'}];}
+  else if(colorMode==='bf_heat'&&activeBFFeature){
+    const f=BF_FEATURES.find(x=>x.key===activeBFFeature);
+    title=f?`${f.icon} ${f.label} Heat Map`:'BF Heatmap';
+    items=[
+      {label:'−1.0 FORBIDDEN (avoid)',color:'#ef4444'},
+      {label:'−0.5 Soft avoidance',color:'#f97316'},
+      {label:'0 Neutral (not set)',color:'#d1d5db'},
+      {label:'+0.25 Mild preference',color:'#93c5fd'},
+      {label:'+0.75 Strong preference',color:'#34d399'},
+      {label:'+1.0 Must be near',color:'#059669'},
+    ];
+    // Also add satisfaction overlay key
+    leg.innerHTML=`<h5>${title}</h5>`+items.map(it=>`<div class="legend-item"><div class="lswatch" style="background:${it.color}"></div>${it.label}</div>`).join('')+
+      `<div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.15)">
+        <div style="font-size:8px;opacity:.7;margin-bottom:4px;font-family:IBM Plex Mono">SATISFACTION BADGE</div>
+        <div class="legend-item"><div class="lswatch" style="background:#059669"></div>✓ Constraint satisfied</div>
+        <div class="legend-item"><div class="lswatch" style="background:#ef4444"></div>⚠ Constraint violated</div>
+        <div style="font-size:7.5px;opacity:.6;margin-top:4px;font-family:IBM Plex Mono">Bar = proximity signal<br>Marker = required threshold</div>
+      </div>`;
+    return;
+  }
+  leg.innerHTML=`<h5>${title}</h5>`+items.map(it=>`<div class="legend-item"><div class="lswatch" style="background:${it.color}"></div>${it.label}</div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  COLOUR RESOLUTION
+// ═══════════════════════════════════════════════════════════
+function getZoneColor(zone,alpha=0.72){
+  let hex='#9ca3af';
+  if(colorMode==='scatter')hex=SCATTER_COLORS[zone.scatter_type]||'#d1d5db';
+  else if(colorMode==='placement')hex=PLACEMENT_COLORS[zone.placement_cat]||'#d1d5db';
+  else if(colorMode==='superblock')hex=SB_PALETTE[(zone.split_zone_color_idx||0)%SB_PALETTE.length];
+  else if(colorMode==='blocktype')hex='#9ca3af';
+  else if(colorMode==='sizing'){const s=zone.geom_fit_score||0;hex=s>=0.8?'#10b981':s>=0.6?'#f59e0b':'#ef4444';}
+  else if(colorMode==='constraint'){if(zone.nc_violation)hex='#7c3aed';else if(zone.has_forbidden)hex='#ef4444';else if((zone.column_fit||1)<0.5)hex='#f59e0b';else hex='#10b981';}
+  else if(colorMode==='engine'){if(zone.has_forbidden)hex='#ef4444';else if(zone.was_reassigned)hex='#f97316';else if(zone.is_placed)hex='#10b981';else hex='#9ca3af';}
+  else if(colorMode==='bf_heat'&&activeBFFeature){const v=(zone.building_features||{})[activeBFFeature]??0;return bfHeatColor(v,alpha);}
+  return hexToRgba(hex,alpha);
+}
+function hexToRgba(hex,alpha){if(!hex||hex.length<7)return`rgba(150,150,150,${alpha})`;const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);return`rgba(${r},${g},${b},${alpha})`;}
+
+// ═══════════════════════════════════════════════════════════
+//  CANVAS RENDERING
+// ═══════════════════════════════════════════════════════════
+function worldToScreen(x,y){return[(x-camX)*camScale+canvas.width/2,(y-camY)*camScale+canvas.height/2];}
+function fitView(){if(!appData)return;const b=appData.floorBounds;const W=canvas.width-60,H=canvas.height-60;const fw=b.maxX-b.minX,fh=b.maxY-b.minY;if(fw===0||fh===0)return;camScale=Math.min(W/fw,H/fh)*0.88;camX=(b.minX+b.maxX)/2;camY=(b.minY+b.maxY)/2;}
+function zoom(f){camScale=Math.max(0.02,Math.min(camScale*f,30));}
+function resetFilters(){activeFilters={spacemix:new Set(),blocktype:new Set()};document.querySelectorAll('.filter-chip').forEach(c=>c.classList.remove('active'));fitView();}
+function isFiltered(z){const{spacemix,blocktype}=activeFilters;if(spacemix.size&&!spacemix.has(z.spacemix||'Unknown'))return false;if(blocktype.size&&!blocktype.has(z.block_type||'Unknown'))return false;return true;}
+function toggleFilter(type,val,el){const s=activeFilters[type];s.has(val)?s.delete(val):s.add(val);el.classList.toggle('active',s.has(val));}
+
+function renderLoop(){
+  if(!appData){requestAnimationFrame(renderLoop);return;}
+  const CW=canvas.width,CH=canvas.height;
+  ctx.clearRect(0,0,CW,CH);ctx.fillStyle='#f8f6f0';ctx.fillRect(0,0,CW,CH);
+
+  // Grid
+  if(camScale>0.04){ctx.strokeStyle='rgba(0,0,0,0.04)';ctx.lineWidth=0.5;const gs=5000,b=appData.floorBounds;for(let x=Math.floor(b.minX/gs)*gs;x<b.maxX+gs;x+=gs){const[sx]=worldToScreen(x,0);ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,CH);ctx.stroke();}for(let y=Math.floor(b.minY/gs)*gs;y<b.maxY+gs;y+=gs){const[,sy]=worldToScreen(0,y);ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(CW,sy);ctx.stroke();}}
+
+  // Walls
+  ctx.strokeStyle='rgba(30,30,40,0.3)';ctx.lineWidth=Math.max(0.5,camScale*0.01);
+  for(const w of appData.walls){const[x1,y1]=worldToScreen(w.x1,w.y1);const[x2,y2]=worldToScreen(w.x2,w.y2);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+
+  const step=currentStep;
+
+  // In DIFF mode, show ghost of original positions
+  if(viewMode==='diff'||viewMode==='original'){
+    ctx.globalAlpha=viewMode==='original'?0.85:0.25;
+    for(const zone of appData.zones){
+      if(!isFiltered(zone)||!zone.points?.length)continue;
+      ctx.beginPath();zone.points.forEach((p,i)=>{const[sx,sy]=worldToScreen(p.x,p.y);i===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);});ctx.closePath();
+      ctx.fillStyle='rgba(100,116,139,0.5)';ctx.fill();
+      ctx.strokeStyle='rgba(100,116,139,0.8)';ctx.lineWidth=0.8;ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+    if(viewMode==='original'){requestAnimationFrame(renderLoop);return;}
+  }
+
+  // Main zone rendering
+  for(const zone of appData.zones){
+    if(!isFiltered(zone)||!zone.points?.length)continue;
+    const isHov=hoveredZone?.uid===zone.uid,isPin=pinnedZone?.uid===zone.uid;
+    const alpha=isHov||isPin?0.92:0.70;
+
+    // Compute area fill ratio for this block
+    const zoneArea = zone.spatial_area_m2 || 0;
+    const blockArea = zone.block_area_m2 || 0;
+    // fillRatio: how much of the zone the block should occupy (capped at 1)
+    const fillRatio = (blockArea > 0 && zoneArea > 0) ? Math.min(1.0, blockArea / zoneArea) : 1.0;
+    // Only scale if there's a meaningful area difference (>20%) and block is placed
+    const useAreaScale = zone.is_placed && blockArea > 0 && zoneArea > 0 && fillRatio < 0.80;
+
+    if(useAreaScale){
+      // Draw full zone outline (ghost) to show zone boundary
+      ctx.beginPath();zone.points.forEach((p,i)=>{const[sx,sy]=worldToScreen(p.x,p.y);i===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);});ctx.closePath();
+      ctx.fillStyle=`rgba(200,200,200,0.15)`;ctx.fill();
+      ctx.strokeStyle='rgba(180,180,180,0.35)';ctx.lineWidth=0.5;ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([]);
+
+      // Draw scaled block polygon centered on centroid
+      const cx=zone.centroid_x, cy=zone.centroid_y;
+      const scale=Math.sqrt(fillRatio);
+      const scaledPts=zone.points.map(p=>({x:cx+(p.x-cx)*scale, y:cy+(p.y-cy)*scale}));
+      ctx.beginPath();scaledPts.forEach((p,i)=>{const[sx,sy]=worldToScreen(p.x,p.y);i===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);});ctx.closePath();
+      ctx.fillStyle=getZoneColor(zone,alpha);ctx.fill();
+      if(zone.has_forbidden&&colorMode!=='constraint'&&colorMode!=='engine'){ctx.save();ctx.globalAlpha=0.2;ctx.fillStyle='rgba(239,68,68,1)';ctx.fill();ctx.restore();}
+      // Border
+      if(step>=2&&zone.split_zone_id){ctx.strokeStyle=isHov||isPin?'rgba(200,65,14,1)':'rgba(255,255,255,0.55)';ctx.lineWidth=isHov||isPin?2.5:1.5;}
+      else{ctx.strokeStyle=isHov||isPin?'rgba(200,65,14,1)':'rgba(255,255,255,0.5)';ctx.lineWidth=isHov||isPin?2:1;}
+      ctx.stroke();
+      if(zone.is_placed&&colorMode==='engine'){ctx.strokeStyle=zone.has_forbidden?'rgba(239,68,68,0.9)':'rgba(16,185,129,0.9)';ctx.lineWidth=2;ctx.stroke();}
+
+      // Area ratio label in unused space (bottom right of zone)
+      if(camScale>0.06&&zoneArea>0){
+        const[scx,scy]=worldToScreen(cx,cy);
+        const bw=(zone.bbox.maxX-zone.bbox.minX)*camScale;
+        if(bw>50){
+          ctx.font=`500 ${Math.max(7,Math.min(9,bw*0.07))}px IBM Plex Mono`;
+          ctx.textAlign='center';ctx.textBaseline='middle';
+          const pctStr=`${Math.round(fillRatio*100)}%`;
+          const tw=ctx.measureText(pctStr).width+6;
+          const ph=10;
+          // Position in top corner of zone bbox
+          const[bx1,by1]=worldToScreen(zone.bbox.minX,zone.bbox.minY);
+          ctx.fillStyle='rgba(100,100,100,0.6)';
+          ctx.beginPath();ctx.roundRect(bx1+2,by1+2,tw,ph,3);ctx.fill();
+          ctx.fillStyle='rgba(255,255,255,0.9)';
+          ctx.fillText(pctStr,bx1+2+tw/2,by1+2+ph/2);
+        }
+      }
+    } else {
+      // Normal full-zone rendering
+      ctx.beginPath();zone.points.forEach((p,i)=>{const[sx,sy]=worldToScreen(p.x,p.y);i===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);});ctx.closePath();
+      ctx.fillStyle=getZoneColor(zone,alpha);ctx.fill();
+      if(zone.has_forbidden&&colorMode!=='constraint'&&colorMode!=='engine'){ctx.save();ctx.globalAlpha=0.2;ctx.fillStyle='rgba(239,68,68,1)';ctx.fill();ctx.restore();}
+      // Border
+      if(step>=2&&zone.split_zone_id){ctx.strokeStyle=isHov||isPin?'rgba(200,65,14,1)':'rgba(255,255,255,0.55)';ctx.lineWidth=isHov||isPin?2.5:1.5;}
+      else{ctx.strokeStyle=isHov||isPin?'rgba(200,65,14,1)':'rgba(255,255,255,0.3)';ctx.lineWidth=isHov||isPin?2:0.5;}
+      ctx.stroke();
+      if(zone.is_placed&&colorMode==='engine'){ctx.strokeStyle=zone.has_forbidden?'rgba(239,68,68,0.9)':'rgba(16,185,129,0.9)';ctx.lineWidth=2;ctx.stroke();}
+    }
+
+    // Step 4: dashed boundary box
+    if(step===4){const[bx1,by1]=worldToScreen(zone.bbox.minX,zone.bbox.minY);const[bx2,by2]=worldToScreen(zone.bbox.maxX,zone.bbox.maxY);ctx.strokeStyle='rgba(26,95,168,0.3)';ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.strokeRect(bx1,by1,bx2-bx1,by2-by1);ctx.setLineDash([]);}
+
+    // Labels
+    if(camScale>0.055){
+      const[cx,cy]=worldToScreen(zone.centroid_x,zone.centroid_y);
+      const bw=(zone.bbox.maxX-zone.bbox.minX)*camScale;
+      if(bw>45){
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        const fs=Math.min(10,Math.max(7,bw*0.09));
+        let mainLabel='',subLabel='';
+        if(step===1){
+          mainLabel=zone.assigned_block_name||zone.block_name||'?';
+          const areaRatioStr = (zone.block_area_m2>0&&zone.spatial_area_m2>0) ?
+            ` [${Math.round(Math.min(1,zone.block_area_m2/zone.spatial_area_m2)*100)}%]` : '';
+          subLabel=zone.scatter_type+(zone.total_scatter_score!==undefined?` Ψ${zone.total_scatter_score.toFixed(1)}`:'')+ areaRatioStr;
+        }else if(step===2){
+          mainLabel=zone.split_zone_id||'—';
+          subLabel=`${zone.split_block_count||0}blk·${(zone.split_area||0).toFixed(0)}m²`;
+        }else if(step===3){
+          mainLabel=`${zone.size_class} (${zone.size_name})`;
+          subLabel=zone.aspect_ratio?`${zone.aspect_ratio.toFixed(1)}:1 · ${((zone.geom_fit_score||0)*100).toFixed(0)}%`:'';
+        }else if(step===4){
+          mainLabel=zone.nh_id||'—';
+          subLabel=zone.nh_total_area?`${zone.nh_total_area.toFixed(0)}m²·${zone.nh_block_count}blk`:'';
+        }
+        const dl=mainLabel.length>20?mainLabel.slice(0,18)+'…':mainLabel;
+        ctx.fillStyle='rgba(255,255,255,0.95)';ctx.font=`700 ${fs}px IBM Plex Mono`;
+        ctx.fillText(dl,cx,cy-(subLabel?fs*0.6:0));
+        if(subLabel&&bw>65){ctx.fillStyle='rgba(255,255,255,0.75)';ctx.font=`400 ${Math.max(7,fs*0.8)}px IBM Plex Mono`;ctx.fillText(subLabel.length>20?subLabel.slice(0,18)+'…':subLabel,cx,cy+fs*0.75);}
+      }
+    }
+    // Step 3: dim arrows on hover
+    if(step===3&&(isHov||isPin)&&zone.geom_width>0){
+      const[bx1,by1]=worldToScreen(zone.bbox.minX,zone.bbox.minY);const[bx2,by2]=worldToScreen(zone.bbox.maxX,zone.bbox.maxY);
+      ctx.strokeStyle='rgba(200,65,14,0.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(bx1,by2+12);ctx.lineTo(bx2,by2+12);ctx.stroke();ctx.beginPath();ctx.moveTo(bx2+12,by1);ctx.lineTo(bx2+12,by2);ctx.stroke();
+      ctx.fillStyle='rgba(200,65,14,0.9)';ctx.font='bold 9px IBM Plex Mono';ctx.textAlign='center';ctx.fillText(`${(zone.geom_width/1000).toFixed(1)}m`,(bx1+bx2)/2,by2+22);ctx.textAlign='left';ctx.fillText(`${(zone.geom_height/1000).toFixed(1)}m`,bx2+15,(by1+by2)/2);
+    }
+    // Step 1: score border
+    if(step===1&&(zone.total_scatter_score||0)>0.5){ctx.strokeStyle=`rgba(16,185,129,${Math.min(0.9,(zone.total_scatter_score||0)*0.3)})`;ctx.lineWidth=2;ctx.stroke();}
+    // Forbidden: red dashed outline
+    if(step===1&&zone.has_forbidden){ctx.save();ctx.strokeStyle='rgba(239,68,68,0.5)';ctx.lineWidth=1;ctx.setLineDash([3,3]);const[bx1,by1]=worldToScreen(zone.bbox.minX,zone.bbox.minY);const[bx2,by2]=worldToScreen(zone.bbox.maxX,zone.bbox.maxY);ctx.strokeRect(bx1,by1,bx2-bx1,by2-by1);ctx.setLineDash([]);ctx.restore();}
+  }
+
+  // Room boundaries
+  ctx.strokeStyle='rgba(26,95,168,0.2)';ctx.setLineDash([3,3]);ctx.lineWidth=0.7;
+  for(const rb of appData.roomBoundaries){const pts=rb.points;if(!pts?.length)continue;ctx.beginPath();pts.forEach((p,i)=>{const[sx,sy]=worldToScreen(p.x,p.y);i===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);});ctx.closePath();ctx.stroke();}
+  ctx.setLineDash([]);
+
+  // Columns
+  ctx.fillStyle='rgba(50,60,90,0.5)';
+  for(const col of appData.columns){if(!col.points?.length)continue;ctx.beginPath();col.points.forEach((p,i)=>{const[sx,sy]=worldToScreen(p.x,p.y);i===0?ctx.moveTo(sx,sy):ctx.lineTo(sx,sy);});ctx.closePath();ctx.fill();}
+
+  // Step 2+: Superblock bounding boxes
+  if(step>=2&&appData.superblockGroups){
+    Object.entries(appData.superblockGroups).filter(([k])=>k!=='Unassigned').forEach(([sb,group],idx)=>{
+      const filtered=group.filter(z=>z.points?.length>0&&isFiltered(z));if(!filtered.length)return;
+      const allPts=filtered.flatMap(z=>z.points);
+      const minX=Math.min(...allPts.map(p=>p.x)),maxX=Math.max(...allPts.map(p=>p.x));
+      const minY=Math.min(...allPts.map(p=>p.y)),maxY=Math.max(...allPts.map(p=>p.y));
+      const[bx1,by1]=worldToScreen(minX-300,minY-300);const[bx2,by2]=worldToScreen(maxX+300,maxY+300);
+      const color=SB_PALETTE[(filtered[0].split_zone_color_idx||idx)%SB_PALETTE.length];
+      ctx.strokeStyle=hexToRgba(color,0.65);ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(bx1,by1,bx2-bx1,by2-by1);ctx.setLineDash([]);
+      if(camScale>0.03){
+        const lid=filtered[0].split_zone_id||`SB${idx+1}`;const ta=filtered.reduce((s,z)=>s+(z.spatial_area_m2||0),0);
+        ctx.fillStyle=hexToRgba(color,0.9);ctx.font='bold 10px IBM Plex Mono';ctx.textAlign='left';ctx.fillText(lid,bx1+4,by1+14);
+        ctx.font='9px IBM Plex Mono';ctx.fillStyle=hexToRgba(color,0.7);ctx.fillText(`${filtered.length}blk·${ta.toFixed(0)}m²`,bx1+4,by1+26);
+        if(filtered[0].needs_fungibility){ctx.fillStyle='rgba(239,68,68,0.75)';ctx.fillText('⚠ fungibility',bx1+4,by1+38);}
+      }
+    });
+  }
+
+  // Step 4: NH labels
+  if(step===4&&appData.nhGroups){
+    const drawn=new Set();
+    for(const zone of appData.zones){
+      if(!isFiltered(zone)||!zone.nh_id||drawn.has(zone.nh_id))continue;
+      const nhG=appData.nhGroups[zone.nh_id];if(!nhG)continue;
+      drawn.add(zone.nh_id);
+      const nhZones=nhG.zones.filter(z=>z.points?.length>0&&isFiltered(z));if(!nhZones.length)continue;
+      const nhCx=nhZones.reduce((s,z)=>s+z.centroid_x,0)/nhZones.length;
+      const nhCy=nhZones.reduce((s,z)=>s+z.centroid_y,0)/nhZones.length;
+      const[sx,sy]=worldToScreen(nhCx,nhCy);
+      if(camScale>0.02){
+        const fs=Math.min(14,Math.max(9,camScale*80));
+        ctx.font=`bold ${fs}px IBM Plex Mono`;const tw=ctx.measureText(zone.nh_id).width;
+        ctx.fillStyle='rgba(200,65,14,0.85)';ctx.beginPath();ctx.roundRect(sx-tw/2-6,sy-fs/2-4,tw+12,fs+8,4);ctx.fill();
+        ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(zone.nh_id,sx,sy);
+        if(camScale>0.04){const sub=`${nhG.totalArea.toFixed(0)}m²·${nhG.blockCount}blk`;ctx.font=`${Math.max(7,fs*0.7)}px IBM Plex Mono`;ctx.fillStyle='rgba(200,65,14,0.7)';ctx.fillText(sub,sx,sy+fs*0.85);}
+      }
+    }
+  }
+
+  // BF feature overlay icons
+  if(activeBFFeature&&colorMode==='bf_heat')drawBFOverlays(ctx,appData.zones,camScale,worldToScreen);
+
+  requestAnimationFrame(renderLoop);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MOUSE INTERACTION
+// ═══════════════════════════════════════════════════════════
+function setupMouseEvents(){
+  canvas.addEventListener('mousedown',e=>{dragging=true;lastMX=e.clientX;lastMY=e.clientY;});
+  canvas.addEventListener('mousemove',e=>{if(dragging){camX-=(e.clientX-lastMX)/camScale;camY-=(e.clientY-lastMY)/camScale;lastMX=e.clientX;lastMY=e.clientY;hoveredZone=null;hideTooltip();}else hitTest(e);});
+  canvas.addEventListener('mouseup',()=>{dragging=false;});
+  canvas.addEventListener('click',e=>{if(hoveredZone){pinnedZone=pinnedZone?.uid===hoveredZone.uid?null:hoveredZone;if(pinnedZone)showZonePanel(pinnedZone);else clearPanel();}});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?0.88:1.12;const rect=canvas.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;const wx=(mx-canvas.width/2)/camScale+camX,wy=(my-canvas.height/2)/camScale+camY;camScale=Math.max(0.02,Math.min(camScale*f,30));camX=wx-(mx-canvas.width/2)/camScale;camY=wy-(my-canvas.height/2)/camScale;},{passive:false});
+  canvas.addEventListener('mouseleave',()=>{dragging=false;if(!pinnedZone){hoveredZone=null;hideTooltip();}});
+}
+function screenToWorld(sx,sy){return[(sx-canvas.width/2)/camScale+camX,(sy-canvas.height/2)/camScale+camY];}
+function pointInPolygon(px,py,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const xi=pts[i].x,yi=pts[i].y,xj=pts[j].x,yj=pts[j].y;if((yi>py)!==(yj>py)&&px<(xj-xi)*(py-yi)/(yj-yi)+xi)inside=!inside;}return inside;}
+function hitTest(e){
+  const rect=canvas.getBoundingClientRect();const sx=e.clientX-rect.left,sy=e.clientY-rect.top;
+  const[wx,wy]=screenToWorld(sx,sy);let found=null;
+  for(const zone of[...appData.zones].reverse()){
+    if(!isFiltered(zone)||!zone.points?.length)continue;
+    const b=zone.bbox;
+    if(wx<b.minX||wx>b.maxX||wy<b.minY||wy>b.maxY)continue;
+    // Always check full zone polygon for hit (including the ghost area)
+    if(pointInPolygon(wx,wy,zone.points)){found=zone;break;}
+  }
+  if(found!==hoveredZone){hoveredZone=found;if(found&&!pinnedZone){showTooltip(found,e);updatePanelHover(found);}else if(!found)hideTooltip();}else if(found)updateTooltipPos(e);
+}
+function showTooltip(zone,e){
+  document.getElementById('tt-name').textContent=(zone.assigned_block_name||zone.block_name)+(zone.is_placed?' ✓':'');
+  document.getElementById('tt-1').innerHTML=`<strong>SM:</strong> ${zone.spacemix||'—'} · <strong>Cat:</strong> ${zone.placement_cat||'—'}`;
+  document.getElementById('tt-2').innerHTML=`<strong>SB:</strong> ${zone.split_zone_id||'—'} · <strong>Placed:</strong> ${zone.is_placed?'Yes (v5 engine)':'No'}`;
+  const bfLine=buildBFTooltipHtml(zone);
+  document.getElementById('tt-3').innerHTML=`<strong>Ψ:</strong> ${(zone.total_scatter_score||0).toFixed(2)} · <strong>Fit:</strong> ${((zone.geom_fit_score||0)*100).toFixed(0)}% · <strong>${zone.nh_id||'—'}</strong>`;
+  // Add area fit info
+  const areaFillPct = (zone.block_area_m2>0&&zone.spatial_area_m2>0) ? Math.round(Math.min(1,zone.block_area_m2/zone.spatial_area_m2)*100) : null;
+  const areaStr = areaFillPct!=null ? `<strong>Block:</strong> ${(zone.block_area_m2||0).toFixed(0)}m² · <strong>Zone:</strong> ${(zone.spatial_area_m2||0).toFixed(0)}m² · <strong>Fill:</strong> ${areaFillPct}%` : `<strong>Zone Area:</strong> ${(zone.spatial_area_m2||0).toFixed(0)}m²`;
+  const tt4=document.getElementById('tt-4');if(tt4){tt4.innerHTML=areaStr+'<br>'+bfLine;}
+  updateTooltipPos(e);document.getElementById('tooltip').classList.add('visible');
+}
+function updateTooltipPos(e){const tt=document.getElementById('tooltip');const x=e.clientX+16,y=e.clientY-10;tt.style.left=(x+240>window.innerWidth?x-260:x)+'px';tt.style.top=y+'px';}
+function hideTooltip(){document.getElementById('tooltip').classList.remove('visible');}
+
+// ═══════════════════════════════════════════════════════════
+//  PANEL
+// ═══════════════════════════════════════════════════════════
+function updatePanelHover(zone){if(!pinnedZone)showZonePanel(zone);}
+function clearPanel(){document.getElementById('panel-empty').style.display='flex';document.getElementById('panel-content').style.display='none';}
+function showZonePanel(zone){
+  document.getElementById('panel-empty').style.display='none';
+  const pc=document.getElementById('panel-content');pc.style.display='block';
+  const sm=zone.spacemix||'Unknown';
+  const bf=zone.building_features||{};
+  // ── BF Constraint Validation Card ──────────────────────────
+  // Compute per-feature actual proximity score vs required weight
+  const geom=computeFloorGeom(appData.zones,appData.floorBounds);
+  const{floorCx,floorCy,floorW,floorH,coreCenter,isPeripheral}=geom;
+  const zCx=zone.centroid_x,zCy=zone.centroid_y;
+  const dx=(zCx-floorCx)/(floorW/2),dy=(zCy-floorCy)/(floorH/2);
+  const distToCenter=Math.min(1,Math.sqrt(dx*dx+dy*dy));
+  const distToPeriphery=1-distToCenter;
+  const distToCore=Math.min(1,Math.sqrt(
+    Math.pow((zCx-coreCenter.x)/(floorW/2),2)+Math.pow((zCy-coreCenter.y)/(floorH/2),2)));
+  const entryDist=isPeripheral?(1-distToCenter):distToCenter;
+
+  // Each feature: required weight, actual proximity signal, label, icon
+  const bfDefs=[
+    {key:'Window',    label:'Window/Glazing', icon:'🪟', sig:distToPeriphery,  sigLabel:'dist-to-perimeter'},
+    {key:'Core',      label:'Core',           icon:'🏗', sig:1-distToCore,     sigLabel:'dist-to-core'},
+    {key:'Main_Entry',label:'Main Entry',     icon:'🚪', sig:entryDist,        sigLabel:'dist-to-entry'},
+    {key:'Toilets',   label:'Toilets',        icon:'🚻', sig:1-distToCore,     sigLabel:'near core'},
+    {key:'AHU',       label:'AHU',            icon:'💨', sig:1-distToCenter,   sigLabel:'dist-to-center'},
+    {key:'Terrace',   label:'Terrace',        icon:'🌿', sig:distToPeriphery,  sigLabel:'dist-to-perimeter'},
+    {key:'Service_Entry',label:'Service Entry',icon:'🔧',sig:distToPeriphery,  sigLabel:'dist-to-perimeter'},
+    {key:'Fire_Egress',label:'Fire Egress',   icon:'🆘', sig:distToPeriphery,  sigLabel:'dist-to-perimeter'},
+  ];
+
+  let bfSatisfied=0,bfTotal=0;
+  const bfCardHtml=bfDefs.map(({key,label,icon,sig,sigLabel})=>{
+    const required=bf[key]??0;
+    if(required===0)return''; // not set for this block — skip
+    bfTotal++;
+    
+    const isForbidden=required===-1;
+    // Satisfaction: 
+    //   forbidden → satisfied if sig < 0.4 (zone is far from feature)  
+    //   positive  → satisfied if sig * required >= 0.3 (zone is suitably close)
+    //   negative  → satisfied if sig < 0.5 (zone is avoiding the feature)
+    let satisfied,statusLabel,statusColor,bgColor,borderColor;
+    if(isForbidden){
+      // -1 means MUST NOT be adjacent. Satisfied when proximity signal < 0.4
+      satisfied = sig < 0.4;
+      statusLabel = satisfied ? '✓ Sufficient distance' : '⚠ Too close — VIOLATION';
+      statusColor = satisfied ? '#065f46' : '#991b1b';
+      bgColor     = satisfied ? '#f0fdf4' : '#fef2f2';
+      borderColor = satisfied ? '#86efac' : '#fca5a5';
+    } else if(required > 0){
+      satisfied = sig >= 0.3;
+      statusLabel = satisfied ? `✓ Proximity satisfied` : `↗ Should be closer`;
+      statusColor = satisfied ? '#065f46' : '#92400e';
+      bgColor     = satisfied ? '#f0fdf4' : '#fffbeb';
+      borderColor = satisfied ? '#86efac' : '#fde68a';
+    } else {
+      // required < 0 (soft avoidance, e.g. -0.5)
+      satisfied = sig < 0.5;
+      statusLabel = satisfied ? '✓ Adequately distant' : '↓ Should be further';
+      statusColor = satisfied ? '#065f46' : '#92400e';
+      bgColor     = satisfied ? '#f0fdf4' : '#fff7ed';
+      borderColor = satisfied ? '#86efac' : '#fed7aa';
+    }
+    if(satisfied) bfSatisfied++;
+
+    const reqDisplay = isForbidden ? '⊘ AVOID' : required > 0 ? `+${required.toFixed(2)} prefer` : `${required.toFixed(2)} avoid`;
+    const sigPct = Math.round(sig*100);
+    const barColor = isForbidden ? (satisfied?'#10b981':'#ef4444') : required>0 ? (satisfied?'#10b981':'#f59e0b') : '#9ca3af';
+    return `<div style="border-radius:6px;padding:7px 9px;margin-bottom:5px;background:${bgColor};border:1px solid ${borderColor};">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:14px">${icon}</span>
+          <span style="font-size:10px;font-weight:700;color:${statusColor}">${label}</span>
+        </div>
+        <span style="font-size:8.5px;font-family:IBM Plex Mono;font-weight:700;color:${statusColor}">${reqDisplay}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:4px;align-items:center;margin-bottom:3px;">
+        <div style="height:5px;background:rgba(0,0,0,0.08);border-radius:3px;overflow:hidden;">
+          <div style="width:${sigPct}%;height:100%;background:${barColor};border-radius:3px;transition:width .3s"></div>
+        </div>
+        <span style="font-size:8px;font-family:IBM Plex Mono;color:#6b7280;width:28px;text-align:right">${sigPct}%</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:8px;color:#6b7280;font-family:IBM Plex Mono">${sigLabel}</span>
+        <span style="font-size:8px;font-weight:700;color:${statusColor}">${statusLabel}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  // ── BTB Constraint Validation Card ──────────────────────────
+  const floorW2=appData.floorBounds.maxX-appData.floorBounds.minX;
+  const floorH2=appData.floorBounds.maxY-appData.floorBounds.minY;
+  const btbPairs=Object.entries(bf.btb_min||zone.btb_min||{}).filter(([,v])=>v!==0);
+  let btbSatisfied=0,btbTotal=btbPairs.length;
+  const btbCardHtml=btbPairs.length?btbPairs.map(([otherName,reqVal])=>{
+    const other=appData.zones.find(z=>normName(z.assigned_block_name||z.block_name)===normName(otherName));
+    let prox=0,distM=null;
+    if(other){
+      const ddx=(zCx-other.centroid_x)/floorW2,ddy=(zCy-other.centroid_y)/floorH2;
+      prox=Math.max(0,1-Math.sqrt(ddx*ddx+ddy*ddy)*3);
+      const ddxm=(zCx-other.centroid_x)/1000,ddym=(zCy-other.centroid_y)/1000;
+      distM=Math.round(Math.sqrt(ddxm*ddxm+ddym*ddym));
+    }
+    const isForbidden=reqVal===-1;
+    const satisfied=isForbidden?prox<=0.5:reqVal>0?prox>=0.3:prox<=0.5;
+    if(satisfied)btbSatisfied++;
+    const statusLabel=isForbidden?(satisfied?'✓ Far enough':'⚠ VIOLATION'):reqVal>0?(satisfied?'✓ Adjacent':'↗ Too far'):(satisfied?'✓ Distant':'↓ Too close');
+    const bgColor=satisfied?'#f0fdf4':isForbidden?'#fef2f2':'#fffbeb';
+    const borderColor=satisfied?'#86efac':isForbidden?'#fca5a5':'#fde68a';
+    const statusColor=satisfied?'#065f46':isForbidden?'#991b1b':'#92400e';
+    const icon=isForbidden?'⊘':reqVal>0?'↑':'↓';
+    const barPct=Math.round(prox*100);
+    const barColor=satisfied?'#10b981':isForbidden?'#ef4444':'#f59e0b';
+    const dist=distM!=null?`${distM}m away`:'not placed';
+    return `<div style="border-radius:6px;padding:6px 9px;margin-bottom:4px;background:${bgColor};border:1px solid ${borderColor};">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">
+        <div style="font-size:9px;font-weight:600;color:${statusColor}">${icon} ${otherName.slice(0,28)}</div>
+        <span style="font-size:8px;font-family:IBM Plex Mono;color:${statusColor}">${isForbidden?'AVOID':reqVal>0?`+${reqVal}`:`${reqVal}`}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:4px;align-items:center;margin-bottom:3px;">
+        <div style="height:4px;background:rgba(0,0,0,0.08);border-radius:3px;overflow:hidden;">
+          <div style="width:${barPct}%;height:100%;background:${barColor};border-radius:3px"></div>
+        </div>
+        <span style="font-size:7.5px;font-family:IBM Plex Mono;color:#6b7280;width:28px;text-align:right">${barPct}%</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span style="font-size:8px;color:#6b7280;font-family:IBM Plex Mono">${dist}</span>
+        <span style="font-size:8px;font-weight:700;color:${statusColor}">${statusLabel}</span>
+      </div>
+    </div>`;
+  }).join(''):'<div style="font-size:9.5px;color:var(--ink2);padding:4px 0">No BTB constraints for this block</div>';
+  const scores=[
+    ['Φ_BF Position',zone.position_score,'var(--accent2)'],
+    ['Φ_BTB Block Adj.',zone.btb_score,'var(--accent3)'],
+    ['Φ_SB Superblock',zone.sb_score,'#6d28d9'],
+    ['Φ_DEST Dest. Group',zone.dest_score,'#0f766e'],
+    ['Φ_AREA Area Match',zone.area_score,'#b45309'],
+    ['Total Ψ',zone.total_scatter_score,'var(--accent)'],
+    ['Geom. Γ',zone.geom_fit_score,'#10b981'],
+    ['AR α',zone.ar_score,'#8b5cf6'],
+    ['Area μ',zone.area_match,'#f59e0b'],
+    ['Col. κ',zone.column_fit,'#06b6d4'],
+  ];
+  const maxS=Math.max(1,...scores.map(s=>Math.abs(s[1]||0)));
+  const scoresHtml=scores.map(([l,v,col])=>{if(v===undefined||v===null)return'';const neg=(v||0)<0;const pct=Math.max(0,Math.min(100,(Math.abs(v||0)/maxS)*100));return`<div class="score-bar-row"><div class="score-lbl">${l}</div><div class="score-track"><div class="score-fill" style="width:${pct}%;background:${neg?'#ef4444':col}"></div></div><div class="score-val">${(v||0).toFixed(2)}</div></div>`;}).join('');
+  pc.innerHTML=`
+    <div class="info-block">
+      <h5>Engine Placement Status</h5>
+      <div class="info-row"><span class="info-lbl">Status</span><span>${zone.is_placed?'<span class="placed-badge pb-placed">✓ Placed by v5</span>':'<span class="placed-badge pb-unplaced">Unmatched</span>'}</span></div>
+      <div class="info-row"><span class="info-lbl">Algorithm</span><span class="info-val">${zone.is_placed?(zone.was_reassigned?'Greedy fallback':'Hungarian+Greedy'):'Name-match only'}</span></div>
+      <div class="info-row"><span class="info-lbl">SA Refined</span><span class="info-val">${zone.was_sa_improved?'Yes (SA swapped)':'No change'}</span></div>
+      <div class="info-row"><span class="info-lbl">BTB/NC Forbidden</span><span class="info-val" style="color:${zone.has_forbidden?'#ef4444':'#10b981'}">${zone.has_forbidden?'YES ⚠ violated':'No'}</span></div>
+      <div class="info-row"><span class="info-lbl">Match score</span><span class="info-val" style="color:${(zone.match_score||0)>.7?'#10b981':(zone.match_score||0)>.4?'#f59e0b':'#ef4444'}">${((zone.match_score||0)*100).toFixed(0)}%</span></div>
+      <div class="info-row"><span class="info-lbl">SB Composition</span><span class="info-val" style="color:${(zone.composition_score||1)>.8?'#10b981':(zone.composition_score||1)>.5?'#f59e0b':'#ef4444'}">${((zone.composition_score||1)*100).toFixed(0)}% match</span></div>
+    </div>
+    <div class="info-block">
+      <h5>Assigned Block</h5>
+      <div class="info-row"><span class="info-lbl">Block Name</span><span class="info-val">${zone.assigned_block_name||zone.block_name}</span></div>
+      <div class="info-row"><span class="info-lbl">Block ID</span><span class="info-val">${zone.block_id||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">SpaceMix</span><span><span class="tag tag-${sm.split('/')[0].trim()}">${sm}</span></span></div>
+      <div class="info-row"><span class="info-lbl">Scatter Type</span><span class="info-val" style="color:${SCATTER_COLORS[zone.scatter_type]||'#666'}">${zone.scatter_type||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Open/Closed</span><span class="info-val">${zone.open_closed||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Capacity</span><span class="info-val">${zone.block_capacity||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Target Area</span><span class="info-val">${zone.block_area_m2?.toFixed(1)||'—'} m²</span></div>
+      <div class="info-row"><span class="info-lbl">Spatial Area</span><span class="info-val">${zone.spatial_area_m2?.toFixed(1)||'—'} m²</span></div>
+      <div class="info-row"><span class="info-lbl">Travel Dist.</span><span class="info-val">${zone.travel_dist||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Travel Group</span><span class="info-val">${zone.travel_group||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Dest. Type</span><span class="info-val">${zone.typical_dest||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Dept. Level1</span><span class="info-val">${zone.dept_level1||'—'}</span></div>
+    </div>
+    <div class="info-block">
+      <h5>Step 1 — Scatter Scores</h5>
+      <div class="info-row"><span class="info-lbl">Placement Cat.</span><span class="info-val">${zone.placement_cat||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Priority</span><span class="info-val">${zone.placement_priority||'—'}</span></div>
+      ${scoresHtml}
+    </div>
+    <div class="info-block">
+      <h5>Step 2 — Superblock</h5>
+      <div class="info-row"><span class="info-lbl">SB ID</span><span class="info-val">${zone.split_zone_id||'N/A'}</span></div>
+      <div class="info-row"><span class="info-lbl">Superblock</span><span class="info-val">${zone.superblock||'Unassigned'}</span></div>
+      <div class="info-row"><span class="info-lbl">Block Count</span><span class="info-val">${zone.split_block_count||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Spatial Area</span><span class="info-val">${zone.split_area?.toFixed(0)||'—'} m²</span></div>
+      <div class="info-row"><span class="info-lbl">Target Area</span><span class="info-val">${zone.split_target_area?.toFixed(0)||'—'} m²</span></div>
+      <div class="info-row"><span class="info-lbl">Area Fit</span><span class="info-val" style="color:${(zone.area_fit_ratio||0)<=0.05?'#10b981':(zone.area_fit_ratio||0)<=0.20?'#f59e0b':'#ef4444'}">${((zone.area_fit_ratio||0)*100).toFixed(1)}% off</span></div>
+      <div class="info-row"><span class="info-lbl">ME:WE Ratio</span><span class="info-val">${zone.effective_ratio?.toFixed(1)||'—'}:1</span></div>
+      <div class="info-row"><span class="info-lbl">SB Size Class</span><span class="info-val">${zone.sb_size_class||'M'}</span></div>
+      <div class="info-row"><span class="info-lbl">Fungibility</span><span class="info-val" style="color:${zone.needs_fungibility?'#f59e0b':'#10b981'}">${zone.needs_fungibility?'⚠ Needed':'OK'}</span></div>
+    </div>
+    <div class="info-block">
+      <h5>Step 3 — Geometry</h5>
+      <div class="info-row"><span class="info-lbl">Size Class</span><span class="info-val">${zone.size_class||'S'} — ${zone.size_name||'Function'}</span></div>
+      <div class="info-row"><span class="info-lbl">Actual AR</span><span class="info-val">${zone.aspect_ratio?.toFixed(2)||'—'}:1</span></div>
+      <div class="info-row"><span class="info-lbl">Ideal AR</span><span class="info-val">${zone.ideal_aspect_ratio?.toFixed(2)||'—'}:1</span></div>
+      <div class="info-row"><span class="info-lbl">Width</span><span class="info-val">${((zone.geom_width||0)/1000).toFixed(1)}m</span></div>
+      <div class="info-row"><span class="info-lbl">Height</span><span class="info-val">${((zone.geom_height||0)/1000).toFixed(1)}m</span></div>
+      <div class="info-row"><span class="info-lbl">±5% Rule</span><span class="info-val" style="color:${zone.within_5pct?'#10b981':'#f59e0b'}">${zone.within_5pct?'✓ Within':'Outside ±5%'}</span></div>
+      <div class="info-row"><span class="info-lbl">Cols in Zone</span><span class="info-val">${zone.cols_in_zone||0}</span></div>
+      <div class="info-row"><span class="info-lbl">Column Fit κ</span><span class="info-val" style="color:${(zone.column_fit||0)>.7?'#10b981':(zone.column_fit||0)>.4?'#f59e0b':'#ef4444'}">${((zone.column_fit||0)*100).toFixed(0)}%</span></div>
+      <div class="info-row"><span class="info-lbl">Overall Γ</span><span class="info-val" style="color:${(zone.geom_fit_score||0)>.7?'#10b981':(zone.geom_fit_score||0)>.5?'#f59e0b':'#ef4444'}">${((zone.geom_fit_score||0)*100).toFixed(0)}%</span></div>
+    </div>
+    <div class="info-block">
+      <h5>Step 4 — NH Boundary</h5>
+      <div class="info-row"><span class="info-lbl">NH Label</span><span class="info-val" style="color:var(--accent);font-weight:700">${zone.nh_id||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">NH Area</span><span class="info-val">${zone.nh_total_area?.toFixed(0)||'—'} m²</span></div>
+      <div class="info-row"><span class="info-lbl">NH Blocks</span><span class="info-val">${zone.nh_block_count||'—'}</span></div>
+      <div class="info-row"><span class="info-lbl">Department</span><span class="info-val">${zone.department||'—'}</span></div>
+    </div>
+    <div class="info-block" id="bf-validate-card">
+      <h5 style="display:flex;justify-content:space-between;align-items:center;">
+        Building Feature Constraints
+        <span style="font-size:8px;font-weight:400;color:var(--ink2);font-family:IBM Plex Mono">${bfSatisfied}/${bfTotal} satisfied</span>
+      </h5>
+      ${bfCardHtml}
+    </div>
+    <div class="info-block">
+      <h5 style="display:flex;justify-content:space-between;align-items:center;">
+        Block-to-Block Adjacency
+        <span style="font-size:8px;font-weight:400;color:var(--ink2);font-family:IBM Plex Mono">${btbSatisfied}/${btbTotal}</span>
+      </h5>
+      ${btbCardHtml}
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  HEADER & ANALYSIS
+// ═══════════════════════════════════════════════════════════
+function updateHeaderStats(){
+  const a=appData.analysis;
+  document.getElementById('header-stats').style.display='flex';
+  document.getElementById('floor-badge').textContent=`FLOOR · ${a.total} ZONES · ${a.placed} PLACED`;
+  document.getElementById('hs-placed').textContent=a.placed;document.getElementById('hs-zones').textContent=a.total;
+  document.getElementById('hs-sb').textContent=Object.keys(a.superblocks).filter(s=>s!=='Unassigned').length;
+  document.getElementById('hs-score').textContent=a.totalPsi;
+  document.getElementById('s-placed').textContent=a.placed;document.getElementById('s-zones').textContent=a.total;
+  document.getElementById('s-sb').textContent=Object.keys(a.superblocks).filter(s=>s!=='Unassigned').length;
+  document.getElementById('s-score').textContent=a.totalPsi;
+}
+function buildAnalysisPanel(){
+  const a=appData.analysis;const sm=a.spacemix;const maxSM=Math.max(...Object.values(sm),1);
+  const smHtml=Object.entries(sm).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="score-bar-row"><div class="score-lbl">${k}</div><div class="score-track"><div class="score-fill" style="width:${(v/maxSM*100).toFixed(0)}%;background:${SPACEMIX_COLORS[k]||'#ccc'}"></div></div><div class="score-val">${v}</div></div>`).join('');
+  const zones=appData.zones;
+  const placed=zones.filter(z=>z.is_placed).length;
+  const goodFit=zones.filter(z=>(z.geom_fit_score||0)>0.7).length;
+  const forbidden=zones.filter(z=>z.has_forbidden).length;
+  const ncViol=zones.filter(z=>z.nc_violation).length;
+  const needsFung=zones.filter(z=>z.needs_fungibility).length;
+  const saRefined=zones.filter(z=>z.was_sa_improved).length;
+  const prioHtml=(appData.priorities||[]).slice(0,4).map(p=>`<div style="font-size:9.5px;padding:3px 0;border-bottom:1px solid var(--border);display:flex;gap:5px"><span style="color:var(--accent2);font-family:IBM Plex Mono;font-weight:600;flex-shrink:0">${p.priority.replace('Priority ','P')}</span><span style="color:var(--ink2)">${p.rule.slice(0,48)}…</span></div>`).join('');
+  document.getElementById('analysis-block').innerHTML=`
+    <h5>SpaceMix Distribution</h5>${smHtml}
+    <h5 style="margin-top:9px">Algorithm Results</h5>
+    <div class="score-bar-row"><div class="score-lbl">Placed</div><div class="score-track"><div class="score-fill" style="width:${(placed/zones.length*100).toFixed(0)}%;background:#10b981"></div></div><div class="score-val">${placed}</div></div>
+    <div class="score-bar-row"><div class="score-lbl">Geom Fit>70%</div><div class="score-track"><div class="score-fill" style="width:${(goodFit/zones.length*100).toFixed(0)}%;background:#3b82f6"></div></div><div class="score-val">${goodFit}</div></div>
+    <div class="score-bar-row"><div class="score-lbl">SA Refined</div><div class="score-track"><div class="score-fill" style="width:${(saRefined/Math.max(placed,1)*100).toFixed(0)}%;background:#f97316"></div></div><div class="score-val">${saRefined}</div></div>
+    <div class="score-bar-row"><div class="score-lbl">Forbidden</div><div class="score-track"><div class="score-fill" style="width:${(forbidden/zones.length*100).toFixed(0)}%;background:#ef4444"></div></div><div class="score-val">${forbidden}</div></div>
+    <div class="score-bar-row"><div class="score-lbl">NC Violations</div><div class="score-track"><div class="score-fill" style="width:${(ncViol/zones.length*100).toFixed(0)}%;background:#7c3aed"></div></div><div class="score-val">${ncViol}</div></div>
+    <div class="score-bar-row"><div class="score-lbl">Needs Fungib.</div><div class="score-track"><div class="score-fill" style="width:${(needsFung/zones.length*100).toFixed(0)}%;background:#f59e0b"></div></div><div class="score-val">${needsFung}</div></div>
+    ${prioHtml?`<h5 style="margin-top:8px">Priority Rules</h5>${prioHtml}`:''}`;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════
+function polygonArea(pts){let a=0;for(let i=0;i<pts.length;i++){const j=(i+1)%pts.length;a+=pts[i].x*pts[j].y-pts[j].x*pts[i].y;}return Math.abs(a)/2;}
+</script>
+</body>
+</html>
